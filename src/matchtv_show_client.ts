@@ -1129,49 +1129,69 @@ async function renderMatchTvPage(appEl: HTMLElement) {
     } else if (reportTab === "predictions") {
       const preds: any[] = Array.isArray(ep.predictions) ? ep.predictions : [];
       const settledPrev: any[] = Array.isArray(ep.settledPrevSummary) ? ep.settledPrevSummary : [];
+      const predsByFixture = new Map<string, any[]>();
+      for (const p of preds) {
+        const fid = String(p.fixtureId || `${p.homeName}_${p.awayName}`);
+        if (!predsByFixture.has(fid)) predsByFixture.set(fid, []);
+        predsByFixture.get(fid)!.push(p);
+      }
+      const fixtureGroups = Array.from(predsByFixture.values());
       bodyContent = `
         <div class="tv-page" style="gap:18px">
           <div class="tv-detail-card">
-            <h2 class="tv-section-heading">Прогнозы на ${e(ep.upcomingRoundTitle || "следующий тур")}</h2>
-            ${preds.length ? `
-              <div class="tv-cards-grid">
-                ${preds.map((p: any) => {
-                  const prof = catalogById.get(p.expertId) || castById.get(p.expertId) || {};
-                  const statusLabel =
-                    p.status === "exact"
-                      ? `Точный счёт +3 (${e(p.resultScore || "")})`
-                      : p.status === "outcome"
-                        ? `Исход +1 (${e(p.resultScore || "")})`
-                        : p.status === "missed"
-                          ? `Мимо (${e(p.resultScore || "")})`
-                          : p.status === "void"
-                            ? "Отменён"
-                            : "Ожидает матча";
-                  const statusColor =
-                    p.status === "exact" ? "#15803d" : p.status === "outcome" ? "#1d4ed8" : p.status === "missed" ? "#b91c1c" : "var(--muted)";
+            <h2 class="tv-section-heading">Прогнозы экспертов на ${e(ep.upcomingRoundTitle || "следующий тур")}</h2>
+            ${fixtureGroups.length ? `
+              <div style="display:flex;flex-direction:column;gap:16px">
+                ${fixtureGroups.map((fxPreds: any[]) => {
+                  const head = fxPreds[0] || {};
+                  const settledSample = fxPreds.find((x: any) => x.resultScore);
                   return `
-                    <div style="padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px">
-                      <div class="row sp" style="gap:8px;margin-bottom:10px">
-                        <div class="row" style="gap:8px;align-items:center">
-                          ${renderPortraitHtml(e, {
-                            id: p.expertId,
-                            name: p.expertName,
-                            avatarUrl: prof.avatarUrl,
-                            accent: p.expertAccent || prof.accent,
-                          }, "xs")}
-                          <b>${e(p.expertName)}</b>
-                        </div>
-                        <span class="small" style="font-weight:600;color:${statusColor}">${statusLabel}</span>
-                      </div>
-                      <div class="row sp" style="gap:8px;margin-bottom:8px">
+                    <div style="padding:16px;background:var(--soft);border:1px solid var(--line);border-radius:12px">
+                      <div class="row sp" style="gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)">
                         <div>
-                          <div style="font-weight:700;font-size:14px"><a href="#/match/${e(p.fixtureId)}">${e(p.homeName)} — ${e(p.awayName)}</a></div>
-                          <div class="small muted">${e(p.compLabel)} · ${e(p.matchDate)}</div>
+                          <div style="font-weight:700;font-size:15.5px"><a href="#/match/${e(head.fixtureId)}">${e(head.homeName)} — ${e(head.awayName)}</a></div>
+                          <div class="small muted">${e(head.compLabel)} · ${e(head.matchDate)}${head.matchTime ? ` ${e(head.matchTime)}` : ""}</div>
                         </div>
-                        <span class="tv-score-box">${e(p.predictedScore)}</span>
+                        ${settledSample ? `<span class="tv-score-box" style="background:var(--ink);color:#fff">Итог: ${e(settledSample.resultScore)}</span>` : `<span class="small muted">${fxPreds.length} эксперт(ов)</span>`}
                       </div>
-                      <div style="font-weight:600;font-size:13.5px;color:var(--deep)">${e(p.scenarioTitle)}</div>
-                      <p class="small muted" style="margin:4px 0 0;line-height:1.5">${e(p.scenarioText)}</p>
+                      <div class="tv-cards-grid">
+                        ${fxPreds.map((p: any) => {
+                          const prof = catalogById.get(p.expertId) || castById.get(p.expertId) || {};
+                          const statusLabel =
+                            p.status === "exact"
+                              ? `Точный счёт +3`
+                              : p.status === "outcome"
+                                ? `Исход +1`
+                                : p.status === "missed"
+                                  ? `Мимо`
+                                  : p.status === "void"
+                                    ? "Отменён"
+                                    : "Ожидает";
+                          const statusColor =
+                            p.status === "exact" ? "#15803d" : p.status === "outcome" ? "#1d4ed8" : p.status === "missed" ? "#b91c1c" : "var(--muted)";
+                          return `
+                            <div style="padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px">
+                              <div class="row sp" style="gap:8px;margin-bottom:8px">
+                                <div class="row" style="gap:8px;align-items:center">
+                                  ${renderPortraitHtml(e, {
+                                    id: p.expertId,
+                                    name: p.expertName,
+                                    avatarUrl: prof.avatarUrl,
+                                    accent: p.expertAccent || prof.accent,
+                                  }, "xs")}
+                                  <div>
+                                    <b>${e(p.expertName)}</b>
+                                    <div class="small" style="font-weight:600;color:${statusColor}">${statusLabel}</div>
+                                  </div>
+                                </div>
+                                <span class="tv-score-box">${e(p.predictedScore)}</span>
+                              </div>
+                              <div style="font-weight:600;font-size:13.5px;color:var(--deep)">${e(p.scenarioTitle)}</div>
+                              <p class="small muted" style="margin:4px 0 0;line-height:1.45">${e(p.scenarioText)}</p>
+                            </div>
+                          `;
+                        }).join("")}
+                      </div>
                     </div>
                   `;
                 }).join("")}

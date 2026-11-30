@@ -1749,6 +1749,110 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
     };
   }
 
+  function createSingleDeterministicPrediction(
+    episodeId: string,
+    dateStr: string,
+    ex: MatchTvExpertProfile,
+    fx: any,
+    rng: () => number
+  ): MatchTvExpertPrediction {
+    const baseDiff = (Number(fx.homeStr || 70) + 3) - Number(fx.awayStr || 70);
+    const jitter = Math.round((rng() - 0.5) * 4);
+    const diff = baseDiff + jitter;
+
+    let hg = 1;
+    let ag = 1;
+    let scenarioTitle = "Вязкая борьба до концовки";
+    let scenarioText = "";
+
+    if (ex.id === "pisarev" || ex.id === "bubnov") {
+      if (diff >= 5) {
+        hg = 2; ag = 0;
+        scenarioTitle = ex.id === "bubnov" ? "Дисциплина и порядок без брака" : "Контроль структуры и победа";
+        scenarioText = `«${fx.homeName}» выдержит компактность между линиями, не допустит срывов в опорной зоне и доведёт встречу до сухой победы.`;
+      } else if (diff <= -5) {
+        hg = 0; ag = 1;
+        scenarioTitle = "Строгая выездная модель";
+        scenarioText = `«${fx.awayName}» перекроет фланги, минимизирует ошибки при первом пасе и поймает хозяев на переходе.`;
+      } else {
+        hg = diff >= 2 ? 1 : 1;
+        ag = diff <= -2 ? 2 : 1;
+        scenarioTitle = ag > hg ? "Плотный блок гостей" : "Равный тактический баланс";
+        scenarioText = `Команды сыграют осторожно, минимизируют свободные зоны и решат судьбу встречи в эпизодах на стандартах.`;
+      }
+    } else if (ex.id === "cherdantsev" || ex.id === "lovchev") {
+      if (diff >= 3) {
+        hg = rng() > 0.6 ? 3 : 2; ag = 1;
+        scenarioTitle = ex.id === "lovchev" ? "Волевая победа на характере" : "Драма до финального свистка";
+        scenarioText = `«${fx.homeName}» понесётся вперёд при поддержке трибун, пропустит острую контратаку, но дожмёт соперника во втором тайме.`;
+      } else if (diff <= -3) {
+        hg = 1; ag = rng() > 0.6 ? 3 : 2;
+        scenarioTitle = "Горячий выездной сценарий";
+        scenarioText = `Матч пойдёт на встречных курсах, и «${fx.awayName}» за счёт самоотдачи вырвет победу в концовке.`;
+      } else {
+        hg = 2; ag = 2;
+        scenarioTitle = "Эмоциональная перестрелка";
+        scenarioText = `Быстрый первый мяч разожжёт игру, и болельщики увидят открытый футбол с голами в обе стороны.`;
+      }
+    } else if (ex.id === "shirokov") {
+      const upset = rng() > 0.42;
+      if (upset && diff >= 0) {
+        hg = 1; ag = 1;
+        scenarioTitle = "Осечка фаворита из-за самоуверенности";
+        scenarioText = `«${fx.homeName}» создаст достаточно моментов, но пижонство в завершении оставит хозяевам только ничью.`;
+      } else if (diff <= -3) {
+        hg = 0; ag = 2;
+        scenarioTitle = "Холодный расчёт гостей";
+        scenarioText = `«${fx.awayName}» накажет соперника за каждую ошибку при выходе из обороны и заберёт три очка.`;
+      } else {
+        hg = 1; ag = 0;
+        scenarioTitle = "Разница в качестве решений";
+        scenarioText = `В нервной игре без лишнего блеска всё решит один точный розыгрыш в финальной трети поля.`;
+      }
+    } else {
+      if (diff >= 4) {
+        hg = 2; ag = 0;
+        scenarioTitle = "Преимущество по темпу и xG";
+        scenarioText = `«${fx.homeName}» реализует своё преимущество в движении после перерыва и заберёт рабочий матч.`;
+      } else if (diff <= -4) {
+        hg = 1; ag = 2;
+        scenarioTitle = "Скорость на флангах гостей";
+        scenarioText = `«${fx.awayName}» острее сыграет на пространстве и сумеет увезти победу.`;
+      } else {
+        hg = 1; ag = 1;
+        scenarioTitle = "Спор до последней минуты";
+        scenarioText = `Обе команды найдут свой шанс у чужой штрафной и разойдутся результативной ничьей.`;
+      }
+    }
+
+    const outcome: "1" | "X" | "2" = hg > ag ? "1" : ag > hg ? "2" : "X";
+    return {
+      id: `prd_${ctx.uid()}`,
+      episodeId,
+      dateStr,
+      expertId: ex.id,
+      expertName: ex.shortName,
+      expertAccent: ex.accent,
+      fixtureId: fx.id,
+      comp: fx.comp,
+      compLabel: fx.compLabel,
+      homeId: fx.homeId,
+      awayId: fx.awayId,
+      homeName: fx.homeName,
+      awayName: fx.awayName,
+      matchDate: fx.matchDate,
+      matchTime: fx.matchTime,
+      predHomeGoals: hg,
+      predAwayGoals: ag,
+      predictedScore: `${hg}:${ag}`,
+      predictedOutcome: outcome,
+      scenarioTitle,
+      scenarioText,
+      status: "pending",
+      pointsEarned: 0,
+    };
+  }
+
   function buildDeterministicPredictions(
     episodeId: string,
     dateStr: string,
@@ -1756,108 +1860,16 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
     snap: ReturnType<typeof collectStudioSnapshot>
   ): MatchTvExpertPrediction[] {
     const rng = makeRng(`preds::${episodeId}::${dateStr}`);
-    const poolFx = snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches;
+    const poolFx = (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches).slice(0, 8);
     if (!poolFx.length) return [];
 
     const preds: MatchTvExpertPrediction[] = [];
     const mainExperts = experts.filter((e) => e.poolKind !== "referee");
-    const targetCount = Math.min(5, mainExperts.length);
 
-    for (let i = 0; i < targetCount; i++) {
-      const ex = mainExperts[i % mainExperts.length];
-      const fx = poolFx[i % poolFx.length];
-      const diff = (Number(fx.homeStr || 70) + 3) - Number(fx.awayStr || 70);
-
-      let hg = 1;
-      let ag = 1;
-      let scenarioTitle = "Вязкая борьба до концовки";
-      let scenarioText = "";
-
-      if (ex.id === "pisarev" || ex.id === "bubnov") {
-        if (diff >= 5) {
-          hg = 2; ag = 0;
-          scenarioTitle = ex.id === "bubnov" ? "Дисциплина и порядок без брака" : "Контроль структуры и победа";
-          scenarioText = `«${fx.homeName}» выдержит компактность между линиями, не допустит срывов в опорной зоне и доведёт встречу до сухой победы.`;
-        } else if (diff <= -5) {
-          hg = 0; ag = 1;
-          scenarioTitle = "Строгая выездная модель";
-          scenarioText = `«${fx.awayName}» перекроет фланги, минимизирует ошибки при первом пасе и поймает хозяев на переходе.`;
-        } else {
-          hg = 1; ag = 1;
-          scenarioTitle = "Равный тактический баланс";
-          scenarioText = `Команды сыграют осторожно, обменяются голами после стандартов и закроют зоны в концовке.`;
-        }
-      } else if (ex.id === "cherdantsev" || ex.id === "lovchev") {
-        if (diff >= 3) {
-          hg = 2; ag = 1;
-          scenarioTitle = ex.id === "lovchev" ? "Волевая победа на характере" : "Драма до финального свистка";
-          scenarioText = `«${fx.homeName}» понесётся вперёд при поддержке трибун, пропустит острую контратаку, но дожмёт соперника во втором тайме.`;
-        } else if (diff <= -3) {
-          hg = 1; ag = 2;
-          scenarioTitle = "Горячий выездной сценарий";
-          scenarioText = `Матч пойдёт на встречных курсах, и «${fx.awayName}» за счёт самоотдачи вырвет победу в концовке.`;
-        } else {
-          hg = 2; ag = 2;
-          scenarioTitle = "Эмоциональная перестрелка";
-          scenarioText = `Быстрый первый мяч разожжёт игру, и болельщики увидят открытый футбол с голами в обе стороны.`;
-        }
-      } else if (ex.id === "shirokov") {
-        const upset = rng() > 0.45;
-        if (upset && diff >= 0) {
-          hg = 1; ag = 1;
-          scenarioTitle = "Осечка фаворита из-за самоуверенности";
-          scenarioText = `«${fx.homeName}» создаст достаточно моментов, но пижонство в завершении оставит хозяевам только ничью.`;
-        } else if (diff <= -3) {
-          hg = 1; ag = 2;
-          scenarioTitle = "Холодный расчёт гостей";
-          scenarioText = `«${fx.awayName}» накажет соперника за каждую ошибку при выходе из обороны и заберёт три очка.`;
-        } else {
-          hg = 2; ag = 1;
-          scenarioTitle = "Разница в качестве решений";
-          scenarioText = `В равной игре всё решат две точные передачи в финальной трети поля.`;
-        }
-      } else {
-        if (diff >= 4) {
-          hg = 2; ag = 1;
-          scenarioTitle = "Класс лидеров атаки";
-          scenarioText = `«${fx.homeName}» реализует своё преимущество в движении после перерыва и заберёт рабочий матч.`;
-        } else if (diff <= -4) {
-          hg = 1; ag = 2;
-          scenarioTitle = "Скорость на флангах гостей";
-          scenarioText = `«${fx.awayName}» острее сыграет на пространстве и сумеет увезти победу.`;
-        } else {
-          hg = 1; ag = 1;
-          scenarioTitle = "Спор до последней минуты";
-          scenarioText = `Обе команды найдут свой шанс у чужой штрафной и разойдутся результативной ничьей.`;
-        }
+    for (const fx of poolFx) {
+      for (const ex of mainExperts) {
+        preds.push(createSingleDeterministicPrediction(episodeId, dateStr, ex, fx, rng));
       }
-
-      const outcome: "1" | "X" | "2" = hg > ag ? "1" : ag > hg ? "2" : "X";
-      preds.push({
-        id: `prd_${ctx.uid()}`,
-        episodeId,
-        dateStr,
-        expertId: ex.id,
-        expertName: ex.shortName,
-        expertAccent: ex.accent,
-        fixtureId: fx.id,
-        comp: fx.comp,
-        compLabel: fx.compLabel,
-        homeId: fx.homeId,
-        awayId: fx.awayId,
-        homeName: fx.homeName,
-        awayName: fx.awayName,
-        matchDate: fx.matchDate,
-        matchTime: fx.matchTime,
-        predHomeGoals: hg,
-        predAwayGoals: ag,
-        predictedScore: `${hg}:${ag}`,
-        predictedOutcome: outcome,
-        scenarioTitle,
-        scenarioText,
-        status: "pending",
-        pointsEarned: 0,
-      });
     }
 
     return preds;
@@ -1876,7 +1888,9 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
     themeSpec: { theme: MatchTvThemeSpec; posterHeadline: string; posterPreviewText: string; posterAgenda: string[] };
     predictions: MatchTvExpertPrediction[];
   }> {
-    const poolFx = (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches).slice(0, 6);
+    const poolFx = (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches).slice(0, 8);
+    const mainExperts = experts.filter((e) => e.poolKind !== "referee");
+    const expectedPredCount = poolFx.length * mainExperts.length;
     const roundTitle = snap.focusedRound?.displayTitle || "Сыгранный тур";
 
     const sys = `Ты — главный редактор аналитической программы «${slotMeta.showBrand}» на телеканале «ТВ».
@@ -1884,18 +1898,19 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
 1) АФИШУ ПРОГРАММЫ (строго БЕЗ СПОЙЛЕРОВ!):
    - Афиша — это анонс телепередачи для читателя/зрителя без спойлеров счёта сыгранных матчей, авторов голов и предсказанных экспертами счётов.
    - Афиша называет конкретный разбираемый тур («${roundTitle}») и главные интриги разговора.
-2) ПРОГНОЗЫ ЭКСПЕРТОВ (для финального блока выпуска):
-   - Для каждого из 5 основных участников студии (Черданцев, Шнякин, Писарев, Широков и ветеран дня Ловчев/Бубнов) придумай авторский сценарий и точный счёт на предстоящий матч (без букмекерских коэффициентов и денег).`;
+2) ПОЛНУЮ МАТРИЦУ ПРОГНОЗОВ ЭКСПЕРТОВ (для финального блока выпуска):
+   - НЕ «1 эксперт = 1 матч», а НА КАЖДЫЙ предстоящий матч КАЖДЫЙ из ${mainExperts.length} основных экспертов студии (${mainExperts.map((e) => e.shortName).join(", ")}) делает свой отдельный прогноз!
+   - У экспертов в одной паре могут и должны отличаться взгляды на сценарий и точный счёт в соответствии с их характером и манерой (без букмекерских коэффициентов и денег).`;
 
     const prompt = `Выпуск №${episodeNumber} (${dateStr}, формат: ${slotMeta.showBrand}).
-Участники студии, дающие прогнозы:
-${experts.map((e) => `- ${e.id} (${e.name}): ${e.specialty}. Манера прогнозов: ${e.forecastStyle}`).join("\n")}
+Участники студии, делающие прогнозы (КАЖДЫЙ делает прогноз на КАЖДЫЙ матч ниже):
+${mainExperts.map((e) => `- ${e.id} (${e.name}): ${e.specialty}. Манера прогнозов: ${e.forecastStyle}`).join("\n")}
 
 Конкретный сыгранный тур в центре программы: ${roundTitle} (матчей: ${snap.doneMatches.length}).
 Матчи этого тура (для выбора темы, НЕ спойли счёт в афише):
 ${snap.doneMatches.map((m) => `- ${m.homeName} — ${m.awayName} (счёт ${m.hg}:${m.ag}, перелом: ${m.turningPoint})`).join("\n")}
 
-Следующий тур / ближайшие матчи для прогнозов экспертов (используй ТОЛЬКО эти fixtureId):
+Следующий тур / ближайшие матчи для прогнозов экспертов (их ${poolFx.length}; для КАЖДОГО fixtureId сгенерируй ${mainExperts.length} прогнозов — по одному от каждого expertId, итого ${expectedPredCount} объектов в predictions):
 ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.awayName}", турнир: "${f.compLabel}", раунд: "${f.round}", время: "${f.matchDate} ${f.matchTime}", сила хозяев/гостей: ${f.homeStr}/${f.awayStr}${f.derby ? ", ДЕРБИ" : ""}`).join("\n")}
 
 Верни строго JSON-объект вида:
@@ -1914,11 +1929,11 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
   ],
   "predictions": [
     {
-      "expertId": "один из id участников выше",
-      "fixtureId": "один из fixtureId выше",
+      "expertId": "id каждого эксперта",
+      "fixtureId": "id каждого матча",
       "predHomeGoals": 2,
       "predAwayGoals": 1,
-      "scenarioTitle": "короткое название сценария (3-6 слов)",
+      "scenarioTitle": "короткое уникальное название сценария (3-6 слов)",
       "scenarioText": "1-2 предложения тактического обоснования счёта в стиле этого эксперта"
     }
   ]
@@ -1927,7 +1942,8 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
     const parsed = await callMatchTvAi(sys, prompt, {
       json: true,
       task: "matchtv_show_blueprint",
-      max: 4500,
+      max: 12000,
+      timeoutMs: 120000,
     });
 
     const cleanHeadline = stripPosterSpoilers(parsed?.posterHeadline || "") || baseThemeSpec.posterHeadline;
@@ -1954,23 +1970,24 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
     };
 
     const fxMap = new Map(poolFx.map((f) => [f.id, f]));
-    const expertSet = new Map(experts.map((e) => [e.id, e]));
+    const expertSet = new Map(mainExperts.map((e) => [e.id, e]));
     const rawPreds = Array.isArray(parsed?.predictions) ? parsed.predictions : [];
     const predictions: MatchTvExpertPrediction[] = [];
-    const usedExperts = new Set<string>();
+    const usedPairs = new Set<string>();
 
-    for (let i = 0; i < rawPreds.length && predictions.length < 5; i++) {
+    for (let i = 0; i < rawPreds.length; i++) {
       const rp = rawPreds[i];
       if (!rp) continue;
-      const ex = expertSet.get(String(rp.expertId)) || experts[predictions.length % experts.length];
-      if (usedExperts.has(ex.id)) continue;
-      const fx = fxMap.get(String(rp.fixtureId)) || poolFx[predictions.length % Math.max(1, poolFx.length)];
-      if (!fx) continue;
+      const ex = expertSet.get(String(rp.expertId));
+      const fx = fxMap.get(String(rp.fixtureId));
+      if (!ex || !fx) continue;
+      const pairKey = `${ex.id}::${fx.id}`;
+      if (usedPairs.has(pairKey)) continue;
+      usedPairs.add(pairKey);
 
       const hg = Math.max(0, Math.min(6, Math.round(Number(rp.predHomeGoals ?? 1))));
       const ag = Math.max(0, Math.min(6, Math.round(Number(rp.predAwayGoals ?? 1))));
       const outcome: "1" | "X" | "2" = hg > ag ? "1" : ag > hg ? "2" : "X";
-      usedExperts.add(ex.id);
 
       predictions.push({
         id: `prd_${ctx.uid()}`,
@@ -1999,23 +2016,26 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       });
     }
 
-    if (predictions.length === 0 && poolFx.length > 0) {
-      return {
-        themeSpec,
-        predictions: buildDeterministicPredictions(episodeId, dateStr, experts, snap),
-      };
-    }
-
-    if (predictions.length < Math.min(5, experts.length) && poolFx.length > 0) {
-      const fallbackAll = buildDeterministicPredictions(episodeId, dateStr, experts, snap);
+    // Дозаполняем любые недостающие пары (матч x эксперт), чтобы НА КАЖДЫЙ матч был прогноз от КАЖДОГО эксперта
+    if (poolFx.length > 0 && predictions.length < expectedPredCount) {
+      const fallbackAll = buildDeterministicPredictions(episodeId, dateStr, mainExperts, snap);
       for (const fp of fallbackAll) {
-        if (predictions.length >= Math.min(5, experts.length)) break;
-        if (!usedExperts.has(fp.expertId)) {
-          usedExperts.add(fp.expertId);
+        const pairKey = `${fp.expertId}::${fp.fixtureId}`;
+        if (!usedPairs.has(pairKey)) {
+          usedPairs.add(pairKey);
           predictions.push(fp);
         }
       }
     }
+
+    // Упорядочиваем по порядку матчей из poolFx и экспертов из mainExperts
+    const fxOrder = new Map(poolFx.map((f, idx) => [f.id, idx]));
+    const exOrder = new Map(mainExperts.map((e, idx) => [e.id, idx]));
+    predictions.sort(
+      (a, b) =>
+        ((fxOrder.get(a.fixtureId) ?? 99) - (fxOrder.get(b.fixtureId) ?? 99)) ||
+        ((exOrder.get(a.expertId) ?? 99) - (exOrder.get(b.expertId) ?? 99))
+    );
 
     return { themeSpec, predictions };
   }
@@ -2732,40 +2752,38 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       );
     }
 
-    predictions.forEach((pr, idx) => {
-      const prof = getExpertProfile(pr.expertId) || experts[idx % experts.length];
-      const peer1 = experts[(idx + 1) % experts.length];
-      const peer2 = experts[(idx + 2) % experts.length];
+    const predsByFixture = new Map<string, MatchTvExpertPrediction[]>();
+    for (const pr of predictions) {
+      if (!predsByFixture.has(pr.fixtureId)) predsByFixture.set(pr.fixtureId, []);
+      predsByFixture.get(pr.fixtureId)!.push(pr);
+    }
 
+    Array.from(predsByFixture.values()).forEach((fxPreds, mIdx) => {
+      const firstP = fxPreds[0];
+      if (!firstP) return;
+      const opener = [cherd, shnyak, pisar, shirok, vet][mIdx % 5];
       push(
-        prof,
-        `Давайте я разложу свою пару — «${pr.homeName}» против «${pr.awayName}» (${pr.compLabel}). Если отталкиваться от того, как обе команды двигались в последнем туре, я вижу здесь сценарий «${pr.scenarioTitle}».`,
-        `${pr.homeName} — ${pr.awayName}`,
-        { focusFixtureId: pr.fixtureId, predictionId: pr.id }
+        opener,
+        `Теперь к паре «${firstP.homeName}» — «${firstP.awayName}» (${firstP.compLabel}) — здесь каждый из нас зафиксирует свой прогноз и сценарий.`,
+        `${firstP.homeName} — ${firstP.awayName}`,
+        { focusFixtureId: firstP.fixtureId }
       );
-      // Две реплики подряд от автора прогноза: сначала сценарий, затем аргументация и точный счёт!
-      push(
-        prof,
-        `${pr.scenarioText} С учётом всех мелочей — кто как держит темп во втором тайме и кто острее на стандартах — мой точный прогноз на эту встречу: ${pr.predictedScore}.`,
-        `${pr.homeName} — ${pr.awayName}`,
-        { focusFixtureId: pr.fixtureId, predictionId: pr.id }
-      );
-      push(
-        peer1,
-        peer1.id === "shirokov"
-          ? `${prof.shortName}, твои ${pr.predictedScore} выглядят красиво на бумаге, но ты слишком веришь в их реализацию! Если они в первом тайме два своих момента запорят, там вообще всё в нервные 0:0 или 1:0 уйдёт.`
-          : peer1.id === "bubnov"
-            ? `Подожди, ${prof.shortName}, откуда ${pr.predictedScore}?! Ты посмотри, сколько у них брака в обороне было в прошлом туре — при такой игре они сухой матч не удержат, как ни крути!`
-            : `Интересный расклад на ${pr.predictedScore}, ${prof.shortName}! Особенно согласен с твоей мыслью про второй тайм — именно там «${pr.homeName}» и «${pr.awayName}» должны раскрыться.`,
-        "Спор по прогнозу",
-        { focusFixtureId: pr.fixtureId, predictionId: pr.id }
-      );
-      push(
-        peer2,
-        `А я наоборот присмотрюсь к первым тридцати минутам в этой паре: кто выиграет стартовые стыки и заберёт подборы, тот и навяжет свой темп под ${pr.predictedScore} или близкий к этому счёт.`,
-        "Спор по прогнозу",
-        { focusFixtureId: pr.fixtureId, predictionId: pr.id }
-      );
+      fxPreds.forEach((pr, eIdx) => {
+        const prof = getExpertProfile(pr.expertId) || experts[eIdx % experts.length];
+        const reactionPrefix = eIdx === 0
+          ? `Открою прогнозы по матчу «${pr.homeName}» — «${pr.awayName}»:`
+          : prof.id === "shirokov"
+            ? `А я не согласен с оптимистами по «${pr.homeName}» — «${pr.awayName}»:`
+            : prof.id === "bubnov"
+              ? `У меня свой строгий расчёт по дисциплине и браку в «${pr.homeName}» — «${pr.awayName}»:`
+              : `Мой взгляд на игру «${pr.homeName}» — «${pr.awayName}»:`;
+        push(
+          prof,
+          `${reactionPrefix} сценарий «${pr.scenarioTitle}». ${pr.scenarioText} Ставлю на ${pr.predictedScore}.`,
+          `${pr.homeName} — ${pr.awayName}`,
+          { focusFixtureId: pr.fixtureId, predictionId: pr.id }
+        );
+      });
     });
 
     const closingExtras = [
@@ -2933,10 +2951,11 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       padGuard++;
     }
 
-    // 2. Если реплик больше 350 — сначала аккуратно объединяем соседние короткие реплики ОДНОГО спикера (сохраняя смысл!),
+    // 2. Если реплик больше лимита — сначала аккуратно объединяем соседние короткие реплики ОДНОГО спикера (сохраняя смысл!),
     //    а при необходимости мягко ужимаем самый перегруженный раздел.
+    const effectiveMax = Math.max(TARGET_REPLICAS_MAX, 315 + predictions.length);
     let trimGuard = 0;
-    while (totalCount() > TARGET_REPLICAS_MAX && trimGuard < 400) {
+    while (totalCount() > effectiveMax && trimGuard < 400) {
       // Находим раздел с наибольшим перебором относительно квоты
       let overAct = 1;
       let maxOver = -999;
@@ -3033,12 +3052,13 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       });
     }
 
+    const predMatchesCount = new Set(predictions.map((p) => p.fixtureId)).size;
     // Хайлайты для афиши — строго БЕЗ спойлеров счёта!
     const highlights: string[] = [
       `Тур в разборе: ${roundTitle} (${snap.doneMatches.length} матчей)`,
       `Анализ моментов, голов, сейвов вратарей и решений VAR`,
       `Следующий тур: ${snap.upcomingRoundTitle}`,
-      `Прогнозы и сценарии экспертов: ${predictions.length} пар(ы) дня в программе`,
+      `Прогнозы всех экспертов: ${predMatchesCount} матч(ей), ${predictions.length} прогнозов в программе`,
     ];
 
     const todayMatchesPreview = (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches)
@@ -3341,7 +3361,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         cupGroupsOverview: scen.cupGroups.map((g: any) => g.summaryLine),
         upcomingTour: snap.upcomingRoundTitle,
         theme: theme.dedicationTitle,
-        settledPrevPredictions: settledPrev.slice(0, 8),
+        settledPrevPredictions: settledPrev.slice(0, 14),
       };
     } else if (actIndex === 1) {
       contextObj = {
@@ -3383,6 +3403,30 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         ruleNote: "В ФНЛ зарубежные топ-клубы не заходят — только редкие скромные клубы и слабые лиги.",
       };
     } else {
+      const groupedForecasts: any[] = [];
+      const fxForecastMap = new Map<string, any>();
+      for (const p of predictions) {
+        if (!fxForecastMap.has(p.fixtureId)) {
+          const grp = {
+            fixtureId: p.fixtureId,
+            match: `${p.homeName} — ${p.awayName}`,
+            comp: p.compLabel,
+            date: p.matchDate,
+            time: p.matchTime,
+            forecasts: [] as any[],
+          };
+          fxForecastMap.set(p.fixtureId, grp);
+          groupedForecasts.push(grp);
+        }
+        fxForecastMap.get(p.fixtureId).forecasts.push({
+          id: p.id,
+          expertId: p.expertId,
+          expertName: p.expertName,
+          predictedScore: p.predictedScore,
+          scenarioTitle: p.scenarioTitle,
+          scenarioText: p.scenarioText,
+        });
+      }
       contextObj = {
         focusedTour: roundTitle,
         upcomingTour: snap.upcomingRoundTitle,
@@ -3401,23 +3445,14 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           derby: m.derby,
           weather: m.weather,
         })),
-        expertScoreForecasts: predictions.map((p) => ({
-          id: p.id,
-          expertId: p.expertId,
-          expertName: p.expertName,
-          match: `${p.homeName} — ${p.awayName}`,
-          comp: p.compLabel,
-          predictedScore: p.predictedScore,
-          scenarioTitle: p.scenarioTitle,
-          scenarioText: p.scenarioText,
-        })),
+        upcomingFixturesForecasts: groupedForecasts,
       };
     }
 
     const panelNames = experts.map((e) => e.shortName).join(", ");
     const allParticipantNames = [...experts, refereeExpert].map((e) => e.name).join(", ");
     const minL = Math.max(24, targetLines - 4);
-    const maxL = targetLines + 4;
+    const maxL = Math.max(targetLines + 6, actIndex === 4 ? predictions.length + 14 : targetLines + 4);
     const tourInstruction =
       actIndex === 0
         ? `Сгенерируй от ${minL} до ${maxL} реплик. ОБЯЗАТЕЛЬНАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ ОТКРЫТИЯ ПРОГРАММЫ «${slotMeta.showBrand}» (без повторов одних и тех же мыслей!):
@@ -3434,7 +3469,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
 - ОБЯЗАТЕЛЬНО разбери расклады в Кубке России (cupGroups и cupKnockoutUpcoming): особенно в группах A–D, где за 1–2–3 тура до конца решаются шансы на 1-е место, выход в 1/8 Пути РПЛ (1–2), Путь регионов (3) или вылет (4) с учётом кубковых правил 3/2/1/0 очк. (что конкретно нужно сделать каждой из претендующих команд);
 - ОБЯЗАТЕЛЬНО разбери математические расклады претендентов в РПЛ (rplTitleContenders и rplRelegationBattle) и ФНЛ (fnlPromotionRace): особенно если близок финиш сезона (rplIsEndOfSeason / fnlIsEndOfSeason), разложи все варианты претендующих на золото, топ-3, стыки (13–14) и спасение от вылета;
 - Затем органично перейди к гонке бомбардиров, эффекту трансферов/зарубежных предложений и переносу формы на сборную России и U21. Без повторов уже сказанных формулировок!`
-              : `Сгенерируй от ${minL} до ${maxL} реплик. Развёрнутое обсуждение афиши ${snap.upcomingRoundTitle} (турнирные расклады из keyStakesForNextRound, дерби, погода, цена очков), затем каждый прогноз из expertScoreForecasts (указывай predictionId и focusFixtureId): эксперт может выдать 2 реплики подряд (сначала сценарий с учётом турнирного расклада пары, потом точный счёт), коллеги остро возражают и спорят. Без повторов фраз и без упоминания ставок/денег. Заверши живым финалом программы.`;
+              : `Сгенерируй от ${minL} до ${maxL} реплик. Развёрнутое обсуждение афиши ${snap.upcomingRoundTitle} (турнирные расклады из keyStakesForNextRound, дерби, погода, цена очков), затем ПО КАЖДОМУ МАТЧУ из upcomingFixturesForecasts КАЖДЫЙ ИЗ ${experts.length} ЭКСПЕРТОВ озвучивает свой прогноз (обязательно указывай predictionId конкретного прогноза этого эксперта на этот матч и focusFixtureId): эксперты спорят о счётах друг друга прямо в рамках разбора каждой пары, защищают свой сценарий и реагируют на аргументы коллег! Без повторов фраз и без упоминания ставок/денег. Заверши живым финалом программы.`;
 
     return { aDef, contextObj, tourInstruction, minL, maxL };
   }
@@ -3523,7 +3558,8 @@ ${tail}
   ): Promise<any[]> {
     const allCast = [...experts, refereeExpert];
     const quotas = computeActTargetQuotas(snap.doneMatches.length);
-    const targetLines = targetOverride || quotas[actIndex] || 42;
+    const baseTarget = quotas[actIndex] || 42;
+    const targetLines = targetOverride || (actIndex === 4 ? Math.min(72, Math.max(baseTarget, predictions.length + 8)) : baseTarget);
     const { aDef, contextObj, tourInstruction, minL, maxL } = buildActPromptSpec(
       actIndex,
       experts,
@@ -3982,9 +4018,17 @@ ${chunkInstruction}
       out.push(`🎙 <b>${ctx.esc(ln.speakerName)}:</b> «${ctx.esc(ln.text)}»`);
     }
     if (actIndex === totalActs - 1 && episode.predictions.length) {
-      out.push("", `🔮 <b>Предположения и прогнозы счёта на тур:</b>`);
+      out.push("", `🔮 <b>Прогнозы экспертов на каждый матч:</b>`);
+      const tgPredsByFx = new Map<string, MatchTvExpertPrediction[]>();
       for (const p of episode.predictions) {
-        out.push(`• <b>${ctx.esc(p.expertName)}:</b> ${ctx.esc(p.homeName)} — ${ctx.esc(p.awayName)} → <b>${ctx.esc(p.predictedScore)}</b> (${ctx.esc(p.scenarioTitle)})`);
+        if (!tgPredsByFx.has(p.fixtureId)) tgPredsByFx.set(p.fixtureId, []);
+        tgPredsByFx.get(p.fixtureId)!.push(p);
+      }
+      for (const fxList of tgPredsByFx.values()) {
+        const firstP = fxList[0];
+        if (!firstP) continue;
+        const scoresLine = fxList.map((p) => `${ctx.esc(p.expertName)}: <b>${ctx.esc(p.predictedScore)}</b>`).join(" · ");
+        out.push(`⚽ <b>${ctx.esc(firstP.homeName)} — ${ctx.esc(firstP.awayName)}</b>: ${scoresLine}`);
       }
     }
     const siteUrl = String(ctx.getDb()?.settings?.siteUrl || "").trim().replace(/\/+$/, "");
