@@ -1100,13 +1100,13 @@ async function renderMatchTvPage(appEl: HTMLElement) {
             ${(ep.acts || []).map((a: any) => {
               const shortLabel =
                 a.actIndex === 0
-                  ? "1. Открытие и итоги"
+                  ? "1. Приветствие и обзор"
                   : a.actIndex === 1
                     ? "2. Матчи тура"
                     : a.actIndex === 2
                       ? "3. Судейство (Лапочкин)"
                       : a.actIndex === 3
-                        ? "4. Таблицы и рынок"
+                        ? "4. Таблицы и расклады"
                         : "5. Прогнозы";
               return `<button type="button" class="tv-ch-btn ${actFilter === a.actIndex ? "on" : ""}" data-act="${a.actIndex}">${e(shortLabel)}</button>`;
             }).join("")}
