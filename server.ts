@@ -1222,19 +1222,19 @@ function resolveMatchTieBreakerRule(target: any) {
   if (hasPenShootoutText && !noPenText) return buildRule("penalties", ep, epm, false, shootoutKicks, true);
   return buildRule("none", ep, epm, false, 5, false);
 }
-function buildMatchFormatPeriods(mf: ReturnType<typeof resolveMatchFormat>, sixChunks = false): Array<[number, number]> {
+function buildMatchFormatPeriods(mf: ReturnType<typeof resolveMatchFormat>, _sixChunks = false): Array<[number, number]> {
   const periods: Array<[number, number]> = [];
   const pc = mf?.periodsCount || 2;
   const pm = mf?.periodMinutes || 45;
   for (let p = 0; p < pc; p++) {
     const pStart = p * pm + 1;
     const pEnd = (p + 1) * pm;
-    const forceSplit = pm >= 55;
-    if ((!sixChunks || pm < 24) && !forceSplit) {
+    const forceSplit = pm >= 80;
+    if (!forceSplit) {
       periods.push([pStart, pEnd]);
       continue;
     }
-    const subCnt = pm >= 70 ? 3 : (sixChunks && pm >= 36 ? 3 : 2);
+    const subCnt = 2;
     let cur = pStart;
     for (let s = 0; s < subCnt; s++) {
       const sEnd = s === subCnt - 1 ? pEnd : pStart + Math.round(((s + 1) * pm) / subCnt) - 1;
@@ -7751,8 +7751,8 @@ try {
     • Позиционные ошибки и брак показывай ТОЛЬКО при реальном футбольном конфликте между профилем игрока и требованиями роли (например, тяжёлый нетехничный ЦЗ на фланге атаки под прессингом, чистый форвард без навыков отбора в центре защиты или вратарь в поле).
 • ДИНАМИКА СЦЕНАРИЯ И КОНЦОВКА (ПРАВО ВЛАДЕЛЬЦА): стартовый сценарий не высечен в камне — ранний гол, красная карточка, травма лидера или перестройка в перерыве меняют рисунок игры. При этом НЕ заставляй команду по шаблону «бежать в навал после 75-й минуты»: решения в концовке (держать компактный блок на контратаках, сушить результат или рисковать) строго следуют установке владельца клуба, текущему счёту и философии тренера.
 
-═══ РАЗДЕЛ 10: ФОРМАТ ВЫВОДА (СТРОГО JSON) ═══
-Верни строго один JSON-объект без markdown-обёртки:
+═══ 11. ФОРМАТ ВЫВОДА (ЕДИНЫЙ ДЛЯ ВСЕХ НЕЙРОСЕТЕЙ И ОБЕИХ ЧАСТЕЙ МАТЧА — ТОЛЬКО ВАЛИДНЫЙ JSON) ═══
+Матч генерируется по 2 частям (1-я часть: прематч + 1-й тайм до перерыва; 2-я часть: 2-й тайм до финального свистка и постматч). Любая модель/нейросеть получает один и тот же промпт и ОБЯЗАНА вернуть ИСКЛЮЧИТЕЛЬНО валидный JSON без вступительного текста, без тегов <think>, без завершающих реплик и без markdown-обёртки (\`\`\`json):
 {
   "events": [
     {
@@ -7761,14 +7761,15 @@ try {
       "team": "home" | "away" | "none",
       "type": "ОДИН ИЗ ДОПУСТИМЫХ ТИПОВ НИЖЕ",
       "players": ["Точное Имя Фамилия из состава"],
+      "speaker": "(опц.) Фамилия комментатора при дуэте комментаторов",
       "person": "(опц., только для тренера/штаба при yellow|red|verbal_warning) Точное Имя Фамилия из раздела 5; при этом players: []",
       "role": "(опц., только с person) head | staff",
-      "text": "Живой репортаж на русском языке",
+      "text": "Живой репортаж на русском языке (1–3 предложения с деталями эпизода, без ботовских клише)",
       "xg": число 0.01..0.95 (для shot/penalty)
     }
   ],
   "state_at_end": {
-    "chosen_scenario": "В 1-м отрезке: выбранный тобой сценарий, темп и характер матча исходя из турнирных задач, тактики и игроков (1–2 фразы); дальше — как он развивается или переломился",
+    "chosen_scenario": "В 1-й части: выбранный тобой сценарий, темп и характер матча исходя из турнирных задач, тактики и игроков (1–2 фразы); во 2-й части — как сценарий развился или переломился",
     "halftime_digest": [
       "Факт 1 (рисунок и зоны): какой рисунок игры сложился, кто владел инициативой, темпом и через какие фланги/зоны шли атаки",
       "Факт 2 (игроки): кто выделяется в этом отрезке/тайме (тащит, проваливается, «горит» на жёлтой карточке, уже «наелся»/подсел физически)",
@@ -7776,15 +7777,19 @@ try {
       "Факт 4 (нерв и уязвимость): главный сюжетный акцент, риск или открытая зона на следующий отрезок/тайм"
     ],
     "halftime_adjustments": "Какие перестановки, реакция тренеров, смена темпа или перелом назрели к следующему отрезку (1–2 фразы)",
-    "momentum_note": "Краткая сводка хода игры к концу отрезка",
+    "momentum_note": "Краткая сводка хода игры к концу части",
+    "key_moments": [
+      "14' — Гол: Иванов с передачи Петрова (1:0)",
+      "41' — ВАР отменил пенальти из-за симуляции"
+    ],
     "energy_spent": {
-      "Имя Фамилия игрока (ТОЛЬКО в концовке матча перед финальным свистком)": {
+      "Имя Фамилия игрока (ТОЛЬКО во 2-й части / концовке матча перед финальным свистком)": {
         "spent": "целое число 0..60 (% затраченной энергии за матч ПО ПРОДЕЛАННОЙ РАБОТЕ, а не по времени; ВР — 3..12%, спокойный защитник — 10..18%, активный полевой — 18..42%, выход на замену в конце — 3..14%)",
         "reason": "коротко почему (напр.: стоял в воротах без рывков / пахал в прессинге / спокойно отыграл сзади)"
       }
     },
     "referee_eval": {
-      "rating": "оценка главному судье ЗА ЭТОТ МАТЧ от 5.0 до 9.5 (ТОЛЬКО в концовке матча перед финальным свистком; отличное судейство топ-матча: 8.2–8.9, ровный матч: 7.7–8.2, ошибки/потеря контроля: 5.5–7.1)",
+      "rating": "оценка главному судье ЗА ЭТОТ МАТЧ от 5.0 до 9.5 (ТОЛЬКО во 2-й части / концовке матча; отличное судейство топ-матча: 8.2–8.9, ровный матч: 7.7–8.2, ошибки/потеря контроля: 5.5–7.1)",
       "summary": "коротко почему (1 предложение по ключевым решениям, дисциплине и ВАР)"
     }
   }
@@ -7792,7 +7797,7 @@ try {
 
 ДОПУСТИМЫЕ ЗНАЧЕНИЯ ПОЛЯ "type" (НИКАКИХ ДРУГИХ ТИПОВ НЕ ПРИДУМЫВАЙ):
 • Игровые: kickoff, possession, pass, dribble, tackle, duel, foul, yellow, red, shot, save, miss, post, goal, own_goal, penalty, offside, corner, freekick, injury, sub, var, ref_error, incident, cooling_break, kit_issue, verbal_warning, highlight, fact, tactical_note, commentator_intro, crowd, halftime, fulltime.
-• Прематч (только min -15..-1 в 1-м отрезке): commentator_intro, tactical_note, stat_display, fact, crowd, incident, lineup, walkout, anthem, coin_toss, photo, warmup, kickoff_buildup.
+• Прематч (только min -15..-1 в 1-й части): commentator_intro, tactical_note, stat_display, fact, crowd, incident, lineup, walkout, anthem, coin_toss, photo, warmup, kickoff_buildup.
 • Карточки техзоне и скамейке (РЕДКО!): за споры с резервным арбитром, выход из техзоны, откидку мяча или грубые эмоции арбитр может редко показать verbal_warning / yellow (и ещё реже — 2-ю ЖК или прямую red при грубом скандале/выходе на поле) главному тренеру, сотруднику штаба ("players": [], "person": "Точное Имя", "role": "head"|"staff") или запасному на скамейке ("players": ["Точное Имя со скамейки"] без выпуска на замену). Дисквалифицированных тренеров у бровки нет — карточки им не давай.
 • Ошибка судьи (ref_error): соблюдай судейский план матча из раздела ЖИВАЯ ТРАНСЛЯЦИЯ (в среднем 1–5 ошибок на весь тур по лиге, максимум 2 в одном матче). Поле "team" ("home" | "away") — команда, В ПОЛЬЗУ КОТОРОЙ ошибся арбитр.
 • Не выдумывай типы вроде prematch_lineups, throw_in, aerial, disallowed_goal — для отменённого гола используй var / offside / foul.`;
@@ -9687,6 +9692,7 @@ function load() {
     db.settings.techDefeat = true;
     db.settings.ownerSplitTechMigrated = true;
   }
+  db.settings.chunks = 2;
   for (const k of ["comps", "teams", "players", "fixtures", "derbies", "transfers", "llmlog", "tournaments", "transferRequests", "budgetHistory", "clubNotifications", "clubWatchlist", "clubCoachWatchlist", "staffOffers", "coachRequests", "staffRoles"]) {
     if (!Array.isArray(db[k])) db[k] = [];
   }
@@ -12335,11 +12341,11 @@ function provList() {
       base: "https://api.mistral.ai/v1",
       model: HARDCODED.mistralModel || DEFAULT_MISTRAL_PRIMARY_MODEL,
       fallbackModel: HARDCODED.mistralFallbackModel || DEFAULT_MISTRAL_FALLBACK_MODEL,
-      max: 16e3
+      max: 32e3
     });
   }
   for (let i = 0; i < oKeys.length; i++) {
-    L.push({ n: "openrouter", id: `openrouter_${i + 1}`, key: oKeys[i], base: "https://openrouter.ai/api/v1", model: HARDCODED.openrouterModel, max: 8e3 });
+    L.push({ n: "openrouter", id: `openrouter_${i + 1}`, key: oKeys[i], base: "https://openrouter.ai/api/v1", model: HARDCODED.openrouterModel, max: 32e3 });
   }
   return L;
 }
@@ -12740,27 +12746,44 @@ async function callProv(p, sys, user, o) {
       }
     }
     const messages: any[] = [];
-    let sysTxt = sys && String(sys).trim() ? String(sys) : "";
+    const sysTxt = sys && String(sys).trim() ? String(sys) : "";
     const userTxt = String(user || "");
-    if (o.json && !/json/i.test(`${sysTxt}\n${userTxt}`)) {
-      sysTxt = sysTxt ? `${sysTxt}\nОтвечай строго в формате JSON.` : "Отвечай строго в формате JSON.";
-    }
     if (sysTxt) messages.push({ role: "system", content: sysTxt });
     messages.push({ role: "user", content: userTxt });
-    const body: any = {
+    const reqBody: any = {
       model: p.model,
       messages,
       temperature: o.temp ?? 0.7,
-      max_tokens: Math.max(64, Math.min(Math.round(Number(o.max || 8000)), p.max || 8000))
+      max_tokens: Math.max(64, Math.min(Math.round(Number(o.max || 16000)), p.max || 32000))
     };
-    if (o.json) body.response_format = { type: "json_object" };
-    const r = await fetch(p.base + "/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer " + p.key },
-      body: JSON.stringify(body),
-      signal: ctl.signal
-    });
-    const j = await r.json().catch(() => ({}));
+    if (o.json) reqBody.response_format = { type: "json_object" };
+    const execOpenAiLike = async (payloadBody: any) => {
+      const r = await fetch(p.base + "/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + p.key },
+        body: JSON.stringify(payloadBody),
+        signal: ctl.signal
+      });
+      const j = await r.json().catch(() => ({}));
+      return { r, j };
+    };
+    let { r, j } = await execOpenAiLike(reqBody);
+    if (!r.ok && r.status === 400) {
+      const errRaw = JSON.stringify(j || {});
+      const retryBody: any = { ...reqBody };
+      let shouldRetry = false;
+      if (retryBody.response_format && /response_format|json_object|structured|unsupported/i.test(errRaw)) {
+        delete retryBody.response_format;
+        shouldRetry = true;
+      }
+      if (retryBody.max_tokens > 8192 && /max_tokens|context|length|too\s+large|maximum/i.test(errRaw)) {
+        retryBody.max_tokens = 8192;
+        shouldRetry = true;
+      }
+      if (shouldRetry) {
+        ({ r, j } = await execOpenAiLike(retryBody));
+      }
+    }
     if (!r.ok) throw httpErr(r.status, j);
     if (j?.usage) {
       o._lastUsage = {
@@ -13097,6 +13120,12 @@ async function llm(sys, user, { json = true, task = "", temp = 0.9, max = 16e3, 
   }
   const oProvs = all.filter((p) => p.n === "openrouter");
 
+  let canonicalSys = sys && String(sys).trim() ? String(sys) : "";
+  const canonicalUser = String(user || "");
+  if (json && !/json/i.test(`${canonicalSys}\n${canonicalUser}`)) {
+    canonicalSys = canonicalSys ? `${canonicalSys}\nОтвечай строго в формате JSON без markdown и лишнего текста.` : "Отвечай строго в формате JSON без markdown и лишнего текста.";
+  }
+
   const runProviderAttempt = async (p: any, model: string, useGrounded: boolean) => {
     const provRun = { ...p, model };
     const keyTail = "\u2026" + String(p.key || "").slice(-4);
@@ -13104,7 +13133,7 @@ async function llm(sys, user, { json = true, task = "", temp = 0.9, max = 16e3, 
     let rawText = "";
     const callOpts: any = { json, temp, max, grounded: useGrounded };
     try {
-      const text = await callProv(provRun, sys, user, callOpts);
+      const text = await callProv(provRun, canonicalSys, canonicalUser, callOpts);
       rawText = String(text || "");
       if (!rawText.trim()) throw Object.assign(new Error("\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442"), { badJson: true });
       if (json) {
@@ -13125,7 +13154,7 @@ async function llm(sys, user, { json = true, task = "", temp = 0.9, max = 16e3, 
         recordMistralOutcome(model, true);
       }
       llog({ task, p: provRun.id || provRun.n, model: provRun.model, ok: 1, ms: elapsed, tokens: usage.totalTokens || 0 });
-      recordAiHistory({ task, provider: provRun.n, model: provRun.model, keyTail, tokens: usage.totalTokens || 0, user, sys, ok: 1, ms: elapsed, response: rawText });
+      recordAiHistory({ task, provider: provRun.n, model: provRun.model, keyTail, tokens: usage.totalTokens || 0, user: canonicalUser, sys: canonicalSys, ok: 1, ms: elapsed, response: rawText });
       return { ok: true as const, text: rawText };
     } catch (e: any) {
       const elapsed = Date.now() - t0;
@@ -13133,7 +13162,7 @@ async function llm(sys, user, { json = true, task = "", temp = 0.9, max = 16e3, 
         recordAiKeyAttempt(p.key, model, { ok: false, ms: elapsed, errMsg: e?.message || String(e), status: e?.status || 0 });
       }
       llog({ task, p: provRun.id || provRun.n, model: provRun.model, ok: 0, ms: elapsed, err: String(e.message || e).slice(0, 160) });
-      recordAiHistory({ task, provider: provRun.n, model: provRun.model, keyTail, user, sys, ok: 0, ms: elapsed, response: rawText, err: e.message || String(e) });
+      recordAiHistory({ task, provider: provRun.n, model: provRun.model, keyTail, user: canonicalUser, sys: canonicalSys, ok: 0, ms: elapsed, response: rawText, err: e.message || String(e) });
       return { ok: false as const, err: e };
     }
   };
@@ -13421,7 +13450,10 @@ function recoverTruncatedEventsJson(t: string) {
   return null;
 }
 function parseJSON(t) {
-  let s = String(t || "").replace(/^\uFEFF/, "").trim();
+  let s = String(t || "").replace(/^\uFEFF/, "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*?(?=[{\[])/gi, "")
+    .trim();
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence?.[1]) s = fence[1].trim();
   else s = s.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi, "").trim();
@@ -15314,7 +15346,7 @@ ${L.bench.map((p) => "- " + rowBench(p)).join("\n")}
 \u0416\u0451\u043B\u0442\u044B\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0432 \u0442\u0435\u043A\u0443\u0449\u0435\u043C \u0446\u0438\u043A\u043B\u0435 \u0442\u0443\u0440\u043D\u0438\u0440\u0430 \xAB${ctx.comp}\xBB (\u043F\u0440\u0438 4-\u0439 \u0438\u0433\u0440\u043E\u043A \u043F\u0440\u043E\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0430\u0442\u0447 \u044D\u0442\u043E\u0433\u043E \u0442\u0443\u0440\u043D\u0438\u0440\u0430): ${ycSummary || "\u043D\u0438 \u0443 \u043A\u043E\u0433\u043E \u043D\u0435\u0442"}
 \u0414\u0438\u0441\u043A\u0432\u0430\u043B\u0438\u0444\u0438\u0446\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0442\u0440\u0435\u043D\u0435\u0440\u044B/\u0448\u0442\u0430\u0431: ${ctx.staffBans?.[s]?.join("; ") || "\u043D\u0435\u0442"}`;
 }
-function buildUser(ctx, a, b, st, issues, mode = "full") {
+function buildUser(ctx, a, b, st, issues, mode = "full", partInfo?: { partNum: number; totalParts: number }) {
   const H = ctx.sides.home.name, A = ctx.sides.away.name;
   const tc = (s) => (ctx.lineup[s].tactics || "").trim() ? `«${ctx.lineup[s].tactics.trim()}»` : "(отдельная тактическая установка не задана — команда действует по базовой схеме и философии тренера)";
   const sp = (s) => (ctx.lineup[s].speech || "").trim() ? `«${ctx.lineup[s].speech.trim()}»` : "(тренер промолчал в раздевалке перед выходом на поле)";
@@ -15347,9 +15379,10 @@ function buildUser(ctx, a, b, st, issues, mode = "full") {
 
 `;
   }
-  u += `\u041E\u0422\u0420\u0415\u0417\u041E\u041A \u0418\u0413\u0420\u042B: \u043C\u0438\u043D\u0443\u0442\u044B ${a}\u2013${b}
-
-`;
+  const partLine = partInfo && partInfo.totalParts > 0 && mode !== "light"
+    ? `ЧАСТЬ МАТЧА: ${partInfo.partNum} ИЗ ${partInfo.totalParts}${partInfo.totalParts === 2 ? (partInfo.partNum === 1 ? " (прематч + 1-й тайм до перерыва)" : " (2-й тайм до финального свистка и постматч)") : ""}\n`
+    : "";
+  u += `ОТРЕЗОК ИГРЫ: минуты ${a}–${b}\n${partLine}\n`;
   const sr = ctx.subRules || resolveMatchSubRules({ comp: ctx.compId, intraSquad: ctx.intraSquad, friendlyConditions: ctx.friendlyConditions });
   const mf = ctx.matchFormat || resolveMatchFormat({ comp: ctx.compId, intraSquad: ctx.intraSquad, friendlyConditions: ctx.friendlyConditions });
   const tbRule = ctx.tieBreakerRule || resolveMatchTieBreakerRule({ comp: ctx.compId, intraSquad: ctx.intraSquad, friendlyConditions: ctx.friendlyConditions });
@@ -15629,7 +15662,7 @@ ${broadcastBlock}
 
 ${broadcastBlock}
 
-Сгенерируй отрезок матча (${isEtPhase ? "ДОПОЛНИТЕЛЬНОЕ ВРЕМЯ, " : ""}минуты ${a}–${b} из ${totalMin}) строго в валидном JSON без markdown-обёртки по правилам промпта (раздел 10 — формат вывода). Держи живой авторский язык комментатора, не повторяй однотипные зачины и помни о реалистичности фолов (много лёгких фолов БЕЗ карточки) и редкости красных карточек.`;
+Сгенерируй отрезок матча (${isEtPhase ? "ДОПОЛНИТЕЛЬНОЕ ВРЕМЯ, " : ""}минуты ${a}–${b} из ${totalMin}${partInfo && partInfo.totalParts > 0 ? `, часть ${partInfo.partNum} из ${partInfo.totalParts}` : ""}) строго в валидном JSON без markdown-обёртки и лишнего текста по единому формату вывода (раздел 11 промпта). Держи живой авторский язык комментатора, не повторяй однотипные зачины и помни о реалистичности фолов (много лёгких фолов БЕЗ карточки) и редкости красных карточек.`;
   u += ` Ориентир по числу игровых событий в этом отрезке: ${Math.max(isEtPhase ? 6 : 10, Math.round(span / 45 * 50))}–${Math.max(isEtPhase ? 14 : 18, Math.round(span / 45 * 85))}.`;
   if (isEtPhase) {
     u += ` ИДЁТ ДОПОЛНИТЕЛЬНОЕ ВРЕМЯ (формат ${etRule.extraFormatLabel}). События с отрицательными минутами НЕ создавай!`;
@@ -15838,7 +15871,8 @@ function normalizeEventType(rawType: any) {
   return t;
 }
 function parseEventMinSec(e: any) {
-  let sec = clamp(Math.round(+e.sec) || 0, 0, 59);
+  const rawSec = e.sec !== void 0 && e.sec !== null && e.sec !== "" ? e.sec : e.second !== void 0 && e.second !== null && e.second !== "" ? e.second : e.seconds;
+  let sec = clamp(Math.round(+rawSec) || 0, 0, 59);
   const rawVal = e.min !== void 0 && e.min !== null && e.min !== "" ? e.min : e.minute !== void 0 && e.minute !== null && e.minute !== "" ? e.minute : e.time;
   if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
     return { min: Math.round(rawVal), sec };
@@ -16103,8 +16137,26 @@ function normalizeEvents(raw, a, b, ctx, prev, minEv = 3, opts?: { strictLegionS
         continue;
       }
     }
+    const rawPlayersSource = Array.isArray(e.players) ? e.players : (Array.isArray(e.actors) ? e.actors : (e.player != null ? (Array.isArray(e.player) ? e.player : [e.player]) : []));
+    const normalizedPlayerNames: string[] = [];
+    for (const rp of rawPlayersSource) {
+      if (typeof rp === "string") {
+        for (const piece of rp.split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean)) normalizedPlayerNames.push(piece);
+      } else if (rp && typeof rp === "object") {
+        const objName = String(rp.name || rp.fullName || rp.player || "").trim();
+        if (objName) normalizedPlayerNames.push(objName);
+      }
+    }
+    const rawTeamVal = String(e.team ?? "").trim();
+    const rawTeamLow = norm(rawTeamVal);
+    const hNorm = norm(ctx?.sides?.home?.name || "");
+    const aNorm = norm(ctx?.sides?.away?.name || "");
+    let canonicalRawTeam: string = rawTeamVal;
+    if (rawTeamLow === "home" || rawTeamLow === "h" || (hNorm && (rawTeamLow === hNorm || rawTeamLow.includes(hNorm) || hNorm.includes(rawTeamLow)))) canonicalRawTeam = "home";
+    else if (rawTeamLow === "away" || rawTeamLow === "a" || (aNorm && (rawTeamLow === aNorm || rawTeamLow.includes(aNorm) || aNorm.includes(rawTeamLow)))) canonicalRawTeam = "away";
+    else if (rawTeamLow === "none" || rawTeamLow === "neutral" || rawTeamLow === "") canonicalRawTeam = "none";
     if (!TYPES.has(type)) {
-      type = min < 0 ? "commentator_intro" : Array.isArray(e.players) && e.players.length ? "duel" : "highlight";
+      type = min < 0 ? "commentator_intro" : normalizedPlayerNames.length ? "duel" : "highlight";
     }
     if (min <= 0 && a === 1 && PRE_TYPES.has(type)) {
       min = min === 0 ? -1 : clamp(min, -20, -1);
@@ -16131,8 +16183,8 @@ function normalizeEvents(raw, a, b, ctx, prev, minEv = 3, opts?: { strictLegionS
     }
     const pids = [], names = [];
     const unmatchedPlayers = [];
-    for (const n of Array.isArray(e.players) ? e.players : []) {
-      const pid = resolve(idx, n, ["home", "away"].includes(e.team) && !["save", "sub", "foul", "tackle", "own_goal"].includes(type) ? e.team : null);
+    for (const n of normalizedPlayerNames) {
+      const pid = resolve(idx, n, ["home", "away"].includes(canonicalRawTeam) && !["save", "sub", "foul", "tackle", "own_goal"].includes(type) ? canonicalRawTeam : null);
       if (pid) {
         pids.push(pid);
         names.push(ctx.names[pid]);
@@ -16141,7 +16193,7 @@ function normalizeEvents(raw, a, b, ctx, prev, minEv = 3, opts?: { strictLegionS
         unmatchedPlayers.push(n);
       }
     }
-    let team2 = ["home", "away", "none"].includes(e.team) ? e.team : null;
+    let team2 = ["home", "away", "none"].includes(canonicalRawTeam) ? canonicalRawTeam : null;
     if (!team2) team2 = pids[0] ? ctx.pidSide[pids[0]] : "none";
     if (type === "own_goal") {
       if (pids[0] && ctx.pidSide[pids[0]] && team2 === ctx.pidSide[pids[0]]) {
@@ -16152,7 +16204,7 @@ function normalizeEvents(raw, a, b, ctx, prev, minEv = 3, opts?: { strictLegionS
         continue;
       }
     }
-    const evText = String(e.text || "").slice(0, 500);
+    const evText = String(e.text ?? e.commentary ?? e.description ?? e.desc ?? e.message ?? e.msg ?? e.narrative ?? "").trim().slice(0, 500);
     const supportsVar = ctx?.supportsVar !== false;
     let disallowedGoal = false;
     if ((type === "goal" || type === "own_goal") && isDisallowedGoalText(evText)) {
@@ -17190,7 +17242,46 @@ function fakePeriod(a, b, ctx, prev) {
   if (b >= totalMin) push(Math.max(totalMin, lastEvMin), 59, "none", "fulltime", [], `${ctx?.isExtraTimePhase ? "Свисток об окончании дополнительного времени!" : "Финальный свисток!"} Итог встречи: ${ctx.sides.home.name} ${score[0]}:${score[1]} ${ctx.sides.away.name}.`);
   return ev;
 }
-async function genPeriod(a, b, ctx, prev, note, depth = 0, onAtomicSuccess?: (seg: { a: number; b: number; events: any[]; note: string; fallback?: boolean; energyReport?: any; refereeReport?: any }) => Promise<void> | void) {
+function extractCanonicalMatchPayload(r: any) {
+  const root = r && typeof r === "object" && !Array.isArray(r) ? r : {};
+  const rawEvents = Array.isArray(r)
+    ? r
+    : (root.events || root.match_events || root.timeline || root.data?.events || root.match?.events || []);
+  const rawState = (root.state_at_end && typeof root.state_at_end === "object" ? root.state_at_end : null)
+    || (root.state && typeof root.state === "object" ? root.state : null)
+    || (root.data?.state_at_end && typeof root.data.state_at_end === "object" ? root.data.state_at_end : null)
+    || {};
+  const chosenScenario = String(rawState.chosen_scenario ?? root.chosen_scenario ?? "").trim();
+  const halftimeAdjustments = String(rawState.halftime_adjustments ?? root.halftime_adjustments ?? "").trim();
+  const rawDigest = rawState.halftime_digest ?? rawState.halftime_summary ?? rawState.first_half_summary ?? root.halftime_digest ?? root.halftime_summary;
+  const halftimeDigest = Array.isArray(rawDigest)
+    ? rawDigest.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 5)
+    : (typeof rawDigest === "string" && rawDigest.trim()
+        ? rawDigest.split(/\n+|\s*;\s*/).map((x) => x.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean).slice(0, 5)
+        : []);
+  const rawKm = rawState.key_moments ?? root.key_moments;
+  const keyMoments = Array.isArray(rawKm)
+    ? rawKm.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const momentumNote = String(rawState.momentum_note ?? root.momentum_note ?? root.note ?? "").trim();
+  const energySpent = rawState.energy_spent ?? rawState.fatigue_report ?? root.energy_spent ?? root.fatigue_report ?? null;
+  const refereeEval = rawState.referee_eval ?? root.referee_eval ?? null;
+  return {
+    rawEvents: Array.isArray(rawEvents) ? rawEvents : [],
+    stats: root.stats ?? root.data?.stats ?? null,
+    note: momentumNote,
+    stateAtEnd: {
+      chosen_scenario: chosenScenario,
+      halftime_digest: halftimeDigest,
+      halftime_adjustments: halftimeAdjustments,
+      momentum_note: momentumNote,
+      key_moments: keyMoments,
+      energy_spent: energySpent,
+      referee_eval: refereeEval
+    }
+  };
+}
+async function genPeriod(a, b, ctx, prev, note, depth = 0, onAtomicSuccess?: (seg: { a: number; b: number; events: any[]; note: string; fallback?: boolean; energyReport?: any; refereeReport?: any }) => Promise<void> | void, partInfo?: { partNum: number; totalParts: number }) {
   const sys = db.settings.systemPrompt || SYS_DEFAULT;
   if (!hasLLM()) {
     const out = { a, b, events: fakePeriod(a, b, ctx, prev), note, fallback: true };
@@ -17198,14 +17289,15 @@ async function genPeriod(a, b, ctx, prev, note, depth = 0, onAtomicSuccess?: (se
     return out;
   }
   let issues = "", lastErr = "", lastErrorObj: any = null;
-  const maxAttempts = b - a >= 18 && depth === 0 ? 1 : 2;
+  const maxAttempts = 2;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const st = prev.length ? deriveState(prev, ctx, note) : null;
-      const user = buildUser(ctx, a, b, st, issues);
+      const user = buildUser(ctx, a, b, st, issues, "full", partInfo);
       if (!ctx.prompt1) ctx.prompt1 = user;
       const r = await llmJSON(sys, user, { task: "match", temp: 0.9, max: 3e4 });
-      const rawEvents = Array.isArray(r) ? r : r?.events || r?.match_events || [];
+      const payload = extractCanonicalMatchPayload(r);
+      const rawEvents = payload.rawEvents;
       const mf = ctx?.matchFormat || resolveMatchFormat({});
       const totalMin = mf.totalMinutes || 90;
       const breakMins: number[] = Array.isArray(mf.breakMinutes) ? mf.breakMinutes : [45];
@@ -17222,25 +17314,21 @@ async function genPeriod(a, b, ctx, prev, note, depth = 0, onAtomicSuccess?: (se
         }
       }
       const evs = normalizeEvents(rawEvents, a, b, ctx, prev, 3, { strictLegionSub: attempt + 1 < maxAttempts });
-      const chosenScenario = String(r?.state_at_end?.chosen_scenario || "").trim();
-      const halftimeAdjustments = String(r?.state_at_end?.halftime_adjustments || "").trim();
-      const rawDigest = r?.state_at_end?.halftime_digest ?? r?.state_at_end?.halftime_summary ?? r?.state_at_end?.first_half_summary;
-      const digestItems = Array.isArray(rawDigest)
-        ? rawDigest.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 5)
-        : (typeof rawDigest === "string" && rawDigest.trim()
-            ? rawDigest.split(/\n+|\s*;\s*/).map((x) => x.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean).slice(0, 5)
-            : []);
+      const chosenScenario = payload.stateAtEnd.chosen_scenario;
+      const halftimeAdjustments = payload.stateAtEnd.halftime_adjustments;
+      const digestItems = payload.stateAtEnd.halftime_digest;
       if (chosenScenario) ctx.chosenScenario = chosenScenario;
       if (halftimeAdjustments) ctx.halftimeAdjustments = halftimeAdjustments;
+      if (payload.stateAtEnd.key_moments.length) ctx.keyMoments = payload.stateAtEnd.key_moments;
       if (digestItems.length) {
         ctx.halftimeDigest = digestItems;
       } else if (breakMins.includes(b) && (!Array.isArray(ctx.halftimeDigest) || !ctx.halftimeDigest.length)) {
-        const fbDigest = [chosenScenario, halftimeAdjustments, String(r?.state_at_end?.momentum_note || "").trim()].filter(Boolean);
+        const fbDigest = [chosenScenario, halftimeAdjustments, payload.stateAtEnd.momentum_note].filter(Boolean);
         if (fbDigest.length) ctx.halftimeDigest = fbDigest;
       }
-      const rawEnergy = b >= totalMin ? (r?.state_at_end?.energy_spent || r?.state_at_end?.fatigue_report || r?.energy_spent || null) : null;
-      const rawRefEval = b >= totalMin ? (r?.state_at_end?.referee_eval || r?.referee_eval || null) : null;
-      const out = { a, b, events: evs, note: r?.state_at_end?.momentum_note || note, fallback: false, energyReport: rawEnergy, refereeReport: rawRefEval };
+      const rawEnergy = b >= totalMin ? payload.stateAtEnd.energy_spent : null;
+      const rawRefEval = b >= totalMin ? payload.stateAtEnd.referee_eval : null;
+      const out = { a, b, events: evs, note: payload.stateAtEnd.momentum_note || note, fallback: false, energyReport: rawEnergy, refereeReport: rawRefEval };
       if (onAtomicSuccess) await onAtomicSuccess(out);
       return out;
     } catch (e: any) {
@@ -17254,8 +17342,8 @@ async function genPeriod(a, b, ctx, prev, note, depth = 0, onAtomicSuccess?: (se
   }
   if (b - a >= 14 && depth < 2) {
     const mid = Math.floor((a + b) / 2);
-    const r1 = await genPeriod(a, mid, ctx, prev, note, depth + 1, onAtomicSuccess);
-    const r2 = await genPeriod(mid + 1, b, ctx, prev.concat(r1.events), r1.note, depth + 1, onAtomicSuccess);
+    const r1 = await genPeriod(a, mid, ctx, prev, note, depth + 1, onAtomicSuccess, partInfo);
+    const r2 = await genPeriod(mid + 1, b, ctx, prev.concat(r1.events), r1.note, depth + 1, onAtomicSuccess, partInfo);
     return { a, b, events: r1.events.concat(r2.events), note: r2.note, fallback: !!(r1.fallback || r2.fallback), energyReport: r2.energyReport || r1.energyReport || null, refereeReport: r2.refereeReport || r1.refereeReport || null };
   }
   throw Object.assign(new Error(`ИИ не вернул корректный период ${a}–${b}: ${lastErr}`), {
@@ -17269,7 +17357,7 @@ var LIGHT_SYS_ADD = `
 
 ═══ РЕЖИМ СВОДКИ МАТЧА (ПЕРЕОПРЕДЕЛЯЕТ РАЗДЕЛ 2 ПРОМТА ПРО SHOT->GOAL И РАЗДЕЛ 11) ═══
 Это матч нижней лиги или медиалиги: поминутная хроника, прематч (раздел 0) и послематчевые реплики не нужны. Учитывай ВСЕ входные данные (профили, стиль и форму игроков, место в таблице, тренеров, схемы, погоду, газон, мотивацию, целевой сценарий матча), но верни только итог одним JSON: {"events":[...],"stats":{...},"energy_spent":{...},"referee_eval":{"rating":число_5_0_9_5,"summary":"..."},"note":"..."}.
-events — только значимые события всего матча (по указанному во входных данных формату времени): все голы и автоголы (players: [автор, ассистент, если есть]), пенальти, жёлтые и красные карточки (включая редкие карточки тренеру/штабу через "person" + "role": "head"|"staff", "players": [] или запасному на скамейке через "players": ["Имя со скамейки"]), травмы, замены, ошибки судьи/VAR, событие fulltime в конце основного времени. Не более 30 событий, text — одна короткая строка. Поля min/sec/team/type/players/text — как в разделе 10. Никаких pass/dribble/shot/save/possession — голы указываются сразу событием "goal" или "own_goal" БЕЗ отдельного "shot".
+events — только значимые события всего матча (по указанному во входных данных формату времени): все голы и автоголы (players: [автор, ассистент, если есть]), пенальти, жёлтые и красные карточки (включая редкие карточки тренеру/штабу через "person" + "role": "head"|"staff", "players": [] или запасному на скамейке через "players": ["Имя со скамейки"]), травмы, замены, ошибки судьи/VAR, событие fulltime в конце основного времени. Не более 30 событий, text — одна короткая строка. Поля min/sec/team/type/players/text — как в разделе 11. Никаких pass/dribble/shot/save/possession — голы указываются сразу событием "goal" или "own_goal" БЕЗ отдельного "shot".
 ОБЯЗАТЕЛЬНО: строго соблюдай заданный во входных данных целевой счёт и количество голов каждой команды (НИ В КОЕМ СЛУЧАЕ не своди матчи к 1:1, если целевой счёт иной!). Передай характер и нерв именно этого матча по турнирной мотивации (битва за 1-е место/вылет, дерби, товарищеский матч), а не усреднённый шаблон.
 stats — {"home":{"shots":int,"shots_on_target":int,"xg":число,"corners":int,"fouls":int,"offsides":int,"tackles":int,"possession":int},"away":{...}}. Цифры согласованы с событиями: удары в створ не меньше голов, удары не меньше ударов в створ, фолов не меньше карточек, владение двух команд в сумме 100.
 energy_spent — {"Имя Фамилия":{"spent":целое_0_60,"reason":"кратко за какую работу"}} для каждого участника матча по реальной работе на поле (ВР: 3–11%, спокойный ЦЗ: 10–18%, обычный полевой: 18–28%, высокий прессинг/рывки: 30–46%, выход в конце: 3–14%).
@@ -17632,11 +17720,12 @@ async function genLight(ctx) {
     try {
       const user = buildUser(ctx, 1, totalMin, null, issues, "light") + "\n\nВерни сводку в режиме сводки: JSON {events, stats, energy_spent, referee_eval, note}.";
       if (!ctx.prompt1) ctx.prompt1 = user;
-      const r = await llmJSON(sys, user, { task: "match-light", temp: 0.9, max: 8e3 });
-      const rawEvents = Array.isArray(r) ? r : r?.events || r?.match_events || [];
+      const r = await llmJSON(sys, user, { task: "match-light", temp: 0.9, max: 16e3 });
+      const payload = extractCanonicalMatchPayload(r);
+      const rawEvents = payload.rawEvents;
       let events = normalizeEvents(rawEvents, 1, totalMin, ctx, [], 0, { strictLegionSub: attempt === 0 });
-      let stats = r?.stats || null;
-      let note = String(r?.note || "");
+      let stats = payload.stats || null;
+      let note = payload.note || "";
       const [gotH, gotA] = rescore(events);
       if (gotH !== prof.targetH || gotA !== prof.targetA) {
         if (attempt === 0) {
@@ -17647,8 +17736,8 @@ async function genLight(ctx) {
         stats = fixed.stats;
         note = fixed.note;
       }
-      const rawEnergy = r?.energy_spent || r?.state_at_end?.energy_spent || r?.fatigue_report || null;
-      const rawRefEval = r?.referee_eval || r?.state_at_end?.referee_eval || null;
+      const rawEnergy = payload.stateAtEnd.energy_spent;
+      const rawRefEval = payload.stateAtEnd.referee_eval;
       return await runEtAfterLight({ events, stats, note, energyReport: rawEnergy, refereeReport: rawRefEval });
     } catch (e: any) {
       lastErr = e.message;
@@ -18225,7 +18314,7 @@ async function runMatch(id, opts = {}) {
   const mfForCap = resolveMatchFormat(f);
   const tbForCap = resolveMatchTieBreakerRule(f);
   const baseCap = +db.settings.maxAiCalls || 6;
-  const minCapNeeded = (db.settings.chunks == 6 ? mfForCap.periodsCount * 2 : mfForCap.periodsCount) + (tbForCap.hasExtraTime ? tbForCap.extraPeriodsCount + 2 : 0) + 2;
+  const minCapNeeded = mfForCap.periodsCount + (tbForCap.hasExtraTime ? tbForCap.extraPeriodsCount + 2 : 0) + 2;
   const store = { ai: true, calls: 0, cap: Math.max(baseCap, minCapNeeded) };
   await aiCtx.run(store, async () => {
     const stillValid = () => {
@@ -18277,7 +18366,7 @@ async function runMatch(id, opts = {}) {
       } else {
         const mf = ctx.matchFormat || resolveMatchFormat(f);
         const totalMin = mf.totalMinutes || 90;
-        const periods = buildMatchFormatPeriods(mf, db.settings.chunks == 6);
+        const periods = buildMatchFormatPeriods(mf, false);
         const onSegmentSuccess = async (seg: { a: number; b: number; events: any[]; note: string; fallback?: boolean; energyReport?: any; refereeReport?: any }) => {
           if (!stillValid()) return;
           events = events.concat(seg.events);
@@ -18313,14 +18402,15 @@ async function runMatch(id, opts = {}) {
             saveNow(true);
           }
         };
-        for (const [a2, b] of periods) {
+        for (let idx = 0; idx < periods.length; idx++) {
+          const [a2, b] = periods[idx];
           if (!stillValid()) return;
           if (b <= upToMin) continue;
           const segStart = a2 <= upToMin ? upToMin + 1 : a2;
           if (segStart > b) continue;
           f._ownerAt = Date.now();
           pgRefreshOwner(id, INSTANCE_ID);
-          await genPeriod(segStart, b, ctx, events, note, 0, onSegmentSuccess);
+          await genPeriod(segStart, b, ctx, events, note, 0, onSegmentSuccess, { partNum: idx + 1, totalParts: periods.length });
         }
         const [regH, regA] = rescore(events);
         const tieRule = ctx.tieBreakerRule || resolveMatchTieBreakerRule(f);
@@ -28518,7 +28608,7 @@ function buildAdminAiStatusPayload() {
       maxAiCalls: Number(db.settings.maxAiCalls || 10),
       aiParallel: Number(db.settings.aiParallel || 2),
       aiLeadSec: Number(db.settings.aiLeadSec ?? 90),
-      chunks: Number(db.settings.chunks || 2),
+      chunks: 2,
       grounding: !!db.settings.grounding,
       auto: !!db.settings.auto,
       interviewLimit: 3
@@ -28562,7 +28652,7 @@ app.post("/api/admin/ai/settings", admin, (req, res) => {
     if (b[k] !== void 0 && +b[k] > 0) db.settings[k] = +b[k];
   }
   if (b.aiLeadSec !== void 0 && +b.aiLeadSec >= 0) db.settings.aiLeadSec = Math.min(900, +b.aiLeadSec);
-  if (b.chunks !== void 0) db.settings.chunks = +b.chunks === 6 ? 6 : 2;
+  if (b.chunks !== void 0) db.settings.chunks = 2;
   if (b.grounding !== void 0) db.settings.grounding = !!b.grounding;
   if (b.auto !== void 0) db.settings.auto = !!b.auto;
 
@@ -28666,7 +28756,7 @@ app.post("/api/admin/settings", admin, async (req, res) => {
   }
   for (const k of ["secPerMin", "breakSec", "maxAiCalls", "aiParallel"]) if (b[k] !== void 0 && +b[k] > 0) s[k] = +b[k]; if (b.squadMax !== void 0) s.squadMax = Math.min(28, Math.max(1, +b.squadMax || 28));
   if (b.aiLeadSec !== void 0 && +b.aiLeadSec >= 0) s.aiLeadSec = Math.min(900, +b.aiLeadSec);
-  if (b.chunks !== void 0) s.chunks = +b.chunks === 6 ? 6 : 2;
+  if (b.chunks !== void 0) s.chunks = 2;
   if (b.auto !== void 0) s.auto = !!b.auto;
   if (b.techDefeat !== void 0) s.techDefeat = !!b.techDefeat;
   if (Array.isArray(b.techDefeatComps)) {
@@ -29951,7 +30041,7 @@ app.get("/api/admin/ai-queue", admin, (req, res) => {
       triggerAt: t - lead,
       auto,
       light: isLightFx(f),
-      requests: isLightFx(f) ? 1 : db.settings.chunks == 6 ? 6 : 2,
+      requests: isLightFx(f) ? 1 : 2,
       aiCalls: f.aiCalls || 0,
       err: f.err || "",
       genProgress: f.genProgress || null,

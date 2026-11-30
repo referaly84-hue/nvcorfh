@@ -19967,10 +19967,9 @@ ${(r.matchFormatInfo || r.subRules || r.varInfo || r.tieBreakerInfo) ? `<div cla
               <input id="ai_lead_sec" type="number" min="0" max="900" value="${cfg.aiLeadSec ?? 90}">
             </div>
             <div>
-              <label>Запросов на матч (отрезки)</label>
+              <label>Запросов на матч (части)</label>
               <select id="ai_chunks">
-                <option value="2" ${cfg.chunks != 6 ? 'selected' : ''}>2 (по таймам)</option>
-                <option value="6" ${cfg.chunks == 6 ? 'selected' : ''}>6 (по 15 минут)</option>
+                <option value="2" selected>2 (по таймам — 2 части)</option>
               </select>
             </div>
           </div>
@@ -20188,7 +20187,7 @@ ${(r.matchFormatInfo || r.subRules || r.varInfo || r.tieBreakerInfo) ? `<div cla
       </div>
     ` : ''}
     <label style="margin-top:10px">Адрес сайта (для ссылок в Telegram)</label><input id="url" value="${e(s.siteUrl)}" placeholder="https://mysite.ru"></div>
-    <div class="panel"><h3>Игра</h3><div class="row"><div style="flex:1;min-width:200px"><label>Максимум игроков в заявке</label><input id="sqm" type="number" min="1" max="28" value="${Math.min(28, s.squadMax || 28)}"><div class="muted small" style="margin-top:2px">Максимум по регламенту: 28 игроков</div></div><div style="flex:1;min-width:200px"><label>Запросов на матч</label><select id="chk"><option value="2" ${s.chunks != 6 ? 'selected' : ''}>2 (по таймам)</option><option value="6" ${s.chunks == 6 ? 'selected' : ''}>6 (по 15 минут)</option></select></div></div>
+    <div class="panel"><h3>Игра</h3><div class="row"><div style="flex:1;min-width:200px"><label>Максимум игроков в заявке</label><input id="sqm" type="number" min="1" max="28" value="${Math.min(28, s.squadMax || 28)}"><div class="muted small" style="margin-top:2px">Максимум по регламенту: 28 игроков</div></div><div style="flex:1;min-width:200px"><label>Запросов на матч</label><select id="chk"><option value="2" selected>2 (по таймам — 2 части)</option></select></div></div>
     <label style="margin-top:8px"><input type="checkbox" id="auto" ${s.auto ? 'checked' : ''} style="width:auto"> Автозапуск матчей по расписанию</label>
     <label style="margin-top:6px"><input type="checkbox" id="tdef" ${s.techDefeat ? 'checked' : ''} style="width:auto"> Авто-ТП 0:3 для клубов С ВЛАДЕЛЬЦЕМ (при неподанном составе, неполном штабе, отсутствии заявки или неоформленном выезде + штраф КДК; клубам без владельца ИИ сам подбирает состав и тактику без ТП)</label>
     ${(() => {
