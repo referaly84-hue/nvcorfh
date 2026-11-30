@@ -1106,8 +1106,10 @@ async function renderMatchTvPage(appEl: HTMLElement) {
                     : a.actIndex === 2
                       ? "3. Судейство (Лапочкин)"
                       : a.actIndex === 3
-                        ? "4. Таблицы и расклады"
-                        : "5. Прогнозы";
+                        ? "4. Интервью и состояние"
+                        : a.actIndex === 4
+                          ? "5. Таблицы и расклады"
+                          : "6. Прогнозы";
               return `<button type="button" class="tv-ch-btn ${actFilter === a.actIndex ? "on" : ""}" data-act="${a.actIndex}">${e(shortLabel)}</button>`;
             }).join("")}
             ${speakerFilter ? `<button type="button" class="tv-ch-btn on" id="tv_clear_sp">Сбросить фильтр спикера ✕</button>` : ""}

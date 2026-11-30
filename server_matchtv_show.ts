@@ -360,8 +360,9 @@ const ACT_DEFS = [
   { actIndex: 0, title: "Приветствие, обзор тура, таблицы и итоги прогнозов", subtitle: "Знакомство со студией и участниками, краткий обзор результатов и таблицы, дискуссия и прошлые прогнозы" },
   { actIndex: 1, title: "Последовательный подробный разбор матчей тура", subtitle: "Впечатления, тактический анализ, ключевые эпизоды и переломные моменты каждой игры" },
   { actIndex: 2, title: "Судейство и спорные эпизоды с Сергеем Лапочкиным", subtitle: "Разбор пенальти, карточек, работы арбитров, протокола VAR и жаркие споры в студии" },
-  { actIndex: 3, title: "Таблицы, расклады команд, бомбардиры и сборная", subtitle: "Турнирные расклады в Кубке России, РПЛ и ФНЛ, шансы претендентов, снайперы, рынок и сборная" },
-  { actIndex: 4, title: "Превью следующего тура и прогнозы экспертов", subtitle: "Ожидания от ближайших игр, разбор турнирных сценариев, споры и точные счёта" },
+  { actIndex: 3, title: "Интервью и состояние игроков: до, в перерыве и после матчей", subtitle: "Короткий разбор слов тренеров и футболистов, их ожиданий, эмоций и физического тонуса" },
+  { actIndex: 4, title: "Таблицы, расклады команд, бомбардиры и сборная", subtitle: "Турнирные расклады в Кубке России, РПЛ и ФНЛ, шансы претендентов, снайперы, рынок и сборная" },
+  { actIndex: 5, title: "Превью следующего тура и прогнозы экспертов", subtitle: "Ожидания от ближайших игр, разбор турнирных сценариев, споры и точные счёта" },
 ];
 
 const ALLOWED_TV_COMPS = new Set(["rpl", "fnl", "cup", "supercup", "national", "national_u21", "2la_gold", "2la_silver", "media"]);
@@ -817,12 +818,23 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
     tacticsAway: string;
     coachHome: string;
     coachAway: string;
+    homeKeyPlayers: string[];
+    awayKeyPlayers: string[];
+    preCoachHome: string;
+    preCoachAway: string;
+    preQuoteHome: string;
+    preQuoteAway: string;
+    htPlayerHome: string;
+    htPlayerAway: string;
     halftimeQuoteHome: string;
     halftimeQuoteAway: string;
+    postCoachHome: string;
+    postCoachAway: string;
     postQuoteHome: string;
     postQuoteAway: string;
     motm: string;
     motmRating: number | null;
+    motmMood: string;
     motmQuote: string;
     topPerformers: string[];
     lowPerformers: string[];
@@ -858,14 +870,33 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
       return "";
     };
 
+    const resolvePlayerNameById = (pid: any): string => {
+      if (!pid) return "";
+      const p = ctx.player(String(pid));
+      return p?.name ? String(p.name).trim() : "";
+    };
+
     for (const ev of events) {
       const minNum = Number(ev.min ?? ev.minute ?? NaN);
       const min = Number.isFinite(minNum) ? minNum : (ev.min ?? ev.minute ?? "");
       const minTag = min !== "" ? `${min}'` : "";
       const type = String(ev.type || "").toLowerCase();
       const playersArr: string[] = Array.isArray(ev.players) ? ev.players.filter(Boolean).map(String) : [];
-      const player = String(playersArr[0] || ev.playerName || ev.player || ev.person || "").trim();
-      const assist = String(playersArr[1] || ev.assistName || "").trim();
+      const pidsArr: string[] = Array.isArray(ev.pids) ? ev.pids.filter(Boolean).map(String) : [];
+      const player = String(
+        playersArr[0] ||
+        ev.playerName ||
+        ev.player ||
+        ev.person ||
+        resolvePlayerNameById(pidsArr[0] || ev.playerId || ev.pid) ||
+        ""
+      ).trim();
+      const assist = String(
+        playersArr[1] ||
+        ev.assistName ||
+        resolvePlayerNameById(pidsArr[1] || ev.assistId) ||
+        ""
+      ).trim();
       const teamName = resolveSideTeam(ev);
       const rawDesc = String(ev.text || ev.desc || "").replace(/\s+/g, " ").trim();
       const descShort = rawDesc ? rawDesc.slice(0, 150) : "";
@@ -884,7 +915,7 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
           else if (ev.team === "away") htA++;
         }
         const label = `${minTag} ⚽ ${player || "Гол"}${assist ? ` (пас: ${assist})` : ""}${isPen ? " [пен.]" : isOg ? " [автогол]" : ""}${teamName ? ` — ${teamName}` : ""}${descShort ? ` (${descShort})` : ""}`;
-        scorers.push(`${player || "Гол"} (${minTag}${isPen ? ", пен." : isOg ? ", авт." : ""}${teamName ? `, ${teamName}` : ""})`);
+        scorers.push(`${player || "Гол"} (${minTag}${assist ? `, пас: ${assist}` : ""}${isPen ? ", пен." : isOg ? ", авт." : ""}${teamName ? `, ${teamName}` : ""})`);
         keyMoments.push(label);
         timelineMoments.push(label);
         if (isPen) varEpisodes.push(`${minTag} Пенальти: ${player || "удар с точки"}${teamName ? ` (${teamName})` : ""}${descShort ? ` — ${descShort}` : ""}`);
@@ -909,7 +940,7 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
               ? `Отмена эпизода после просмотра VAR (${teamName || player})`
               : type === "ref_error"
                 ? `Спорное судейское решение (${teamName})`
-                : `Ключевой эпизод VAR / пенальти (${teamName || player})`;
+                : `Ключевой эпизод VAR / пенальти (${player || teamName})`;
         const vLabel = `${minTag} 📺 ${descShort || fallbackDesc}`;
         varEpisodes.push(vLabel);
         keyMoments.push(vLabel);
@@ -972,36 +1003,118 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
       statsSummary = `Владение ${hPoss}%–${aPoss}%, удары ${hSh}(${hSot})–${aSh}(${aSot}), xG ${hXg}–${aXg}, угловые ${hCo}–${aCo}, фолы ${hFo}–${aFo}`;
     }
 
-    const ratingsArr: any[] = Array.isArray(m?.ratings) ? m.ratings : [];
-    const sortedRatings = [...ratingsArr]
+    const statPlayersRaw: any[] = Array.isArray(rawStats?.players) ? rawStats.players : [];
+    const ratingsSource: any[] = Array.isArray(m?.ratings) && m.ratings.length
+      ? m.ratings
+      : statPlayersRaw.map((ps: any) => ({
+          playerId: ps.id || ps.playerId,
+          name: ps.n || ps.name || resolvePlayerNameById(ps.id || ps.playerId),
+          teamId: ps.teamId || (ps.side === "home" ? f.home : ps.side === "away" ? f.away : undefined),
+          teamName: ps.teamName || (ps.side === "home" ? homeName : ps.side === "away" ? awayName : ps.teamId ? ctx.tn(ps.teamId) : ""),
+          rating: ps.rating,
+          pos: ps.pos,
+          g: Number(ps.g || 0),
+          a: Number(ps.a || 0),
+          sv: Number(ps.sv || 0),
+        }));
+
+    const sortedRatings = [...ratingsSource]
       .filter((r) => r && Number.isFinite(Number(r.rating)))
       .sort((a, b) => Number(b.rating) - Number(a.rating));
-    const topPerformers = sortedRatings.slice(0, 3).map((r) => {
-      const nm = r.name || r.playerName || "Игрок";
+
+    const fmtRatingRow = (r: any) => {
+      const nm = r.name || r.playerName || resolvePlayerNameById(r.playerId || r.pid) || "Игрок";
       const tm = r.teamName || (r.teamId ? ctx.tn(r.teamId) : "");
-      return `${nm}${tm ? ` (${tm})` : ""} — ${Number(r.rating).toFixed(1)}`;
-    });
+      const extras: string[] = [];
+      if (Number(r.g || 0) > 0) extras.push(`${r.g}г`);
+      if (Number(r.a || 0) > 0) extras.push(`${r.a}п`);
+      if (Number(r.sv || 0) >= 3) extras.push(`${r.sv} сейв.`);
+      return `${nm}${tm ? ` (${tm})` : ""} — ${Number(r.rating).toFixed(1)}${extras.length ? ` [${extras.join(", ")}]` : ""}`;
+    };
+
+    const topPerformers = sortedRatings.slice(0, 4).map(fmtRatingRow);
     const lowPerformers = sortedRatings.length >= 4
-      ? sortedRatings.slice(-2).map((r) => {
-          const nm = r.name || r.playerName || "Игрок";
-          const tm = r.teamName || (r.teamId ? ctx.tn(r.teamId) : "");
-          return `${nm}${tm ? ` (${tm})` : ""} — ${Number(r.rating).toFixed(1)}`;
-        })
+      ? sortedRatings.slice(-2).map(fmtRatingRow)
       : [];
 
-    const motm = m?.motm?.player?.name || m?.motm?.name || f?.motm?.name || "";
-    const motmRating = m?.motm?.player?.rating || m?.motm?.rating || f?.motm?.rating || null;
+    const buildTeamKeyPlayers = (tid: string, sideKey: "home" | "away"): string[] => {
+      const sideStats = statPlayersRaw.filter((ps: any) =>
+        ps && (ps.teamId === tid || ps.side === sideKey)
+      );
+      if (sideStats.length) {
+        const picked = [...sideStats]
+          .sort((a, b) => (Number(b.g || 0) * 3 + Number(b.a || 0) * 2 + Number(b.rating || 6)) - (Number(a.g || 0) * 3 + Number(a.a || 0) * 2 + Number(a.rating || 6)))
+          .slice(0, 4);
+        const res = picked
+          .map((ps: any) => {
+            const nm = ps.n || ps.name || resolvePlayerNameById(ps.id || ps.playerId);
+            if (!nm) return "";
+            const pPos = ps.pos || ctx.player(ps.id || ps.playerId)?.pos || "";
+            const rt = Number.isFinite(Number(ps.rating)) ? `, ${Number(ps.rating).toFixed(1)}` : "";
+            const ga = Number(ps.g || 0) > 0 || Number(ps.a || 0) > 0 ? `, ${Number(ps.g || 0)}+${Number(ps.a || 0)}` : "";
+            return `${nm}${pPos ? ` (${pPos}${rt}${ga})` : ""}`;
+          })
+          .filter(Boolean);
+        if (res.length) return res;
+      }
+      const roster = ctx.rosterOf(tid) || [];
+      if (!roster.length) return [];
+      const ssn = ctx.S();
+      const sortedRoster = [...roster].sort((a: any, b: any) => {
+        const aGa = Number(a?.stats?.[ssn]?.goals || 0) + Number(a?.stats?.[ssn]?.assists || 0);
+        const bGa = Number(b?.stats?.[ssn]?.goals || 0) + Number(b?.stats?.[ssn]?.assists || 0);
+        return (bGa * 5 + Number(b?.ovr || b?.rating || 60)) - (aGa * 5 + Number(a?.ovr || a?.rating || 60));
+      });
+      const gk = sortedRoster.find((p: any) => p.pos === "GK" || p.pos === "ВРТ");
+      const picks = sortedRoster.filter((p: any) => p !== gk).slice(0, 3);
+      if (gk) picks.push(gk);
+      return picks
+        .map((p: any) => {
+          const st = p?.stats?.[ssn] || {};
+          const g = Number(st.goals || 0);
+          const a = Number(st.assists || 0);
+          return `${p.name} (${p.pos || "ИГР"}${g + a > 0 ? `, ${g}+${a}` : ""})`;
+        })
+        .slice(0, 4);
+    };
+
+    const homeKeyPlayers = buildTeamKeyPlayers(f.home, "home");
+    const awayKeyPlayers = buildTeamKeyPlayers(f.away, "away");
+
+    const motmId = m?.motm?.id || m?.motm?.playerId || m?.motm?.player?.id || f?.motm?.id || f?.motm?.playerId;
+    const motm = String(
+      m?.interviews?.motm?.playerName ||
+      m?.motm?.player?.name ||
+      m?.motm?.name ||
+      f?.motm?.name ||
+      resolvePlayerNameById(motmId) ||
+      ""
+    ).trim();
+    const motmRating = m?.interviews?.motm?.rating || m?.motm?.player?.rating || m?.motm?.rating || f?.motm?.rating || null;
+    const motmMood = String(m?.interviews?.motm?.mood || "").trim();
     const motmQuote = String(m?.interviews?.motm?.quote || m?.aiMotmInterview?.quote || "").replace(/\s+/g, " ").trim().slice(0, 220);
 
     const coachHome = String(m?.ctx?.coaches?.home?.coach?.name || ctx.getCoachForTeam(f.home)?.name || "").trim();
     const coachAway = String(m?.ctx?.coaches?.away?.coach?.name || ctx.getCoachForTeam(f.away)?.name || "").trim();
     const tacticsHome = String(m?.ctx?.tactics?.home?.formation || m?.ctx?.formation?.home || "").trim();
     const tacticsAway = String(m?.ctx?.tactics?.away?.formation || m?.ctx?.formation?.away || "").trim();
+
+    const preCoachHome = String(m?.interviews?.preMatch?.home?.coachName || coachHome || "").trim();
+    const preCoachAway = String(m?.interviews?.preMatch?.away?.coachName || coachAway || "").trim();
+    const preQuoteHome = String(m?.interviews?.preMatch?.home?.quote || "").replace(/\s+/g, " ").trim().slice(0, 180);
+    const preQuoteAway = String(m?.interviews?.preMatch?.away?.quote || "").replace(/\s+/g, " ").trim().slice(0, 180);
+
+    const htPlayerHome = String(m?.interviews?.halftime?.home?.playerName || resolvePlayerNameById(m?.interviews?.halftime?.home?.playerId) || "").trim();
+    const htPlayerAway = String(m?.interviews?.halftime?.away?.playerName || resolvePlayerNameById(m?.interviews?.halftime?.away?.playerId) || "").trim();
     const halftimeQuoteHome = String(m?.interviews?.halftime?.home?.quote || "").replace(/\s+/g, " ").trim().slice(0, 180);
     const halftimeQuoteAway = String(m?.interviews?.halftime?.away?.quote || "").replace(/\s+/g, " ").trim().slice(0, 180);
+
+    const postCoachHome = String(m?.interviews?.postMatch?.home?.coachName || coachHome || "").trim();
+    const postCoachAway = String(m?.interviews?.postMatch?.away?.coachName || coachAway || "").trim();
     const postQuoteHome = String(m?.interviews?.postMatch?.home?.quote || "").replace(/\s+/g, " ").trim().slice(0, 220);
     const postQuoteAway = String(m?.interviews?.postMatch?.away?.quote || "").replace(/\s+/g, " ").trim().slice(0, 220);
-    const coachNote = postQuoteHome || postQuoteAway || halftimeQuoteHome || "";
+
+    const coachNote = postQuoteHome || postQuoteAway || halftimeQuoteHome || preQuoteHome || "";
     const halftimeAdjustments = String(m?.ctx?.halftimeAdjustments || "").replace(/\s+/g, " ").trim().slice(0, 240);
     const chosenScenario = String(m?.ctx?.chosenScenario || "").replace(/\s+/g, " ").trim().slice(0, 200);
     const weather = String(f.weatherShort || f.weather || m?.ctx?.weather?.desc || "").trim();
@@ -1028,12 +1141,23 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
       tacticsAway,
       coachHome,
       coachAway,
+      homeKeyPlayers,
+      awayKeyPlayers,
+      preCoachHome,
+      preCoachAway,
+      preQuoteHome,
+      preQuoteAway,
+      htPlayerHome,
+      htPlayerAway,
       halftimeQuoteHome,
       halftimeQuoteAway,
+      postCoachHome,
+      postCoachAway,
       postQuoteHome,
       postQuoteAway,
       motm,
       motmRating,
+      motmMood,
       motmQuote,
       topPerformers,
       lowPerformers,
@@ -1517,6 +1641,22 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
           .map(mapDone)
       : [];
 
+    const getTeamKeyStars = (tid: string, limit = 3): string[] => {
+      const roster = ctx.rosterOf(tid) || [];
+      if (!roster.length) return [];
+      const sorted = [...roster].sort((a: any, b: any) => {
+        const aGa = Number(a?.stats?.[ssn]?.goals || 0) + Number(a?.stats?.[ssn]?.assists || 0);
+        const bGa = Number(b?.stats?.[ssn]?.goals || 0) + Number(b?.stats?.[ssn]?.assists || 0);
+        return (bGa * 5 + Number(b?.ovr || b?.rating || 60)) - (aGa * 5 + Number(a?.ovr || a?.rating || 60));
+      });
+      return sorted.slice(0, limit).map((p: any) => {
+        const st = p?.stats?.[ssn] || {};
+        const g = Number(st.goals || 0);
+        const a = Number(st.assists || 0);
+        return `${p.name} (${p.pos || "ИГР"}${g + a > 0 ? `, ${g}+${a}` : ""})`;
+      });
+    };
+
     const mapUpcoming = (f: any) => {
       const tHome = ctx.team(f.home);
       const tAway = ctx.team(f.away);
@@ -1529,6 +1669,10 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
         awayId: f.away,
         homeName: ctx.tn(f.home),
         awayName: ctx.tn(f.away),
+        homeCoach: String(ctx.getCoachForTeam(f.home)?.name || "").trim(),
+        awayCoach: String(ctx.getCoachForTeam(f.away)?.name || "").trim(),
+        homeKeyPlayers: getTeamKeyStars(f.home, 3),
+        awayKeyPlayers: getTeamKeyStars(f.away, 3),
         homeStr: Number(tHome?.strength || 70),
         awayStr: Number(tAway?.strength || 70),
         matchDate: f.realDate || f.date || dateStr,
@@ -1612,10 +1756,38 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
       season: ssn,
       focusedRound,
       upcomingRoundTitle,
-      rplLeaders: rplTable.slice(0, 6).map((r: any) => ({ id: r.id, pos: r.pos, name: r.name, p: r.p || 0, pts: r.pts || 0, gf: r.gf || 0, ga: r.ga || 0 })),
-      rplStandingsBrief: rplTable.map((r: any) => ({ pos: r.pos, name: r.name, p: r.p || 0, pts: r.pts || 0, gd: (r.gf || 0) - (r.ga || 0) })),
-      rplBottom: rplTable.slice(-4).map((r: any) => ({ id: r.id, pos: r.pos, name: r.name, p: r.p || 0, pts: r.pts || 0 })),
-      fnlLeaders: fnlTable.slice(0, 6).map((r: any) => ({ id: r.id, pos: r.pos, name: r.name, p: r.p || 0, pts: r.pts || 0, gf: r.gf || 0, ga: r.ga || 0 })),
+      rplLeaders: rplTable.slice(0, 6).map((r: any) => ({
+        id: r.id,
+        pos: r.pos,
+        name: r.name,
+        p: r.p || 0,
+        pts: r.pts || 0,
+        gf: r.gf || 0,
+        ga: r.ga || 0,
+        coach: String(ctx.getCoachForTeam(r.id)?.name || "").trim(),
+        keyPlayers: getTeamKeyStars(r.id, 2),
+      })),
+      rplStandingsBrief: rplTable.map((r: any) => ({ pos: r.pos, name: r.name, p: r.p || 0, pts: r.pts || 0, gd: (r.gf || 0) - (r.ga || 0), leader: getTeamKeyStars(r.id, 1)[0] || "" })),
+      rplBottom: rplTable.slice(-4).map((r: any) => ({
+        id: r.id,
+        pos: r.pos,
+        name: r.name,
+        p: r.p || 0,
+        pts: r.pts || 0,
+        coach: String(ctx.getCoachForTeam(r.id)?.name || "").trim(),
+        keyPlayers: getTeamKeyStars(r.id, 2),
+      })),
+      fnlLeaders: fnlTable.slice(0, 6).map((r: any) => ({
+        id: r.id,
+        pos: r.pos,
+        name: r.name,
+        p: r.p || 0,
+        pts: r.pts || 0,
+        gf: r.gf || 0,
+        ga: r.ga || 0,
+        coach: String(ctx.getCoachForTeam(r.id)?.name || "").trim(),
+        keyPlayers: getTeamKeyStars(r.id, 2),
+      })),
       tournamentScenarios,
       doneMatches,
       otherRecentMatches,
@@ -1760,6 +1932,11 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
     const jitter = Math.round((rng() - 0.5) * 4);
     const diff = baseDiff + jitter;
 
+    const homeStar = Array.isArray(fx.homeKeyPlayers) && fx.homeKeyPlayers[0] ? String(fx.homeKeyPlayers[0]).replace(/\s*\(.*?\)/g, "").trim() : "";
+    const awayStar = Array.isArray(fx.awayKeyPlayers) && fx.awayKeyPlayers[0] ? String(fx.awayKeyPlayers[0]).replace(/\s*\(.*?\)/g, "").trim() : "";
+    const homeStarTag = homeStar ? ` во главе с ${homeStar}` : "";
+    const awayStarTag = awayStar ? ` с активным ${awayStar}` : "";
+
     let hg = 1;
     let ag = 1;
     let scenarioTitle = "Вязкая борьба до концовки";
@@ -1769,59 +1946,59 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
       if (diff >= 5) {
         hg = 2; ag = 0;
         scenarioTitle = ex.id === "bubnov" ? "Дисциплина и порядок без брака" : "Контроль структуры и победа";
-        scenarioText = `«${fx.homeName}» выдержит компактность между линиями, не допустит срывов в опорной зоне и доведёт встречу до сухой победы.`;
+        scenarioText = `«${fx.homeName}»${homeStarTag} выдержит компактность между линиями, не допустит срывов в опорной зоне и доведёт встречу до сухой победы.`;
       } else if (diff <= -5) {
         hg = 0; ag = 1;
         scenarioTitle = "Строгая выездная модель";
-        scenarioText = `«${fx.awayName}» перекроет фланги, минимизирует ошибки при первом пасе и поймает хозяев на переходе.`;
+        scenarioText = `«${fx.awayName}»${awayStarTag} перекроет фланги, минимизирует ошибки при первом пасе и поймает хозяев на переходе.`;
       } else {
         hg = diff >= 2 ? 1 : 1;
         ag = diff <= -2 ? 2 : 1;
         scenarioTitle = ag > hg ? "Плотный блок гостей" : "Равный тактический баланс";
-        scenarioText = `Команды сыграют осторожно, минимизируют свободные зоны и решат судьбу встречи в эпизодах на стандартах.`;
+        scenarioText = `Команды${homeStar && awayStar ? ` (дуэль ${homeStar} и ${awayStar})` : ""} сыграют осторожно, минимизируют свободные зоны и решат судьбу встречи на стандартах.`;
       }
     } else if (ex.id === "cherdantsev" || ex.id === "lovchev") {
       if (diff >= 3) {
         hg = rng() > 0.6 ? 3 : 2; ag = 1;
         scenarioTitle = ex.id === "lovchev" ? "Волевая победа на характере" : "Драма до финального свистка";
-        scenarioText = `«${fx.homeName}» понесётся вперёд при поддержке трибун, пропустит острую контратаку, но дожмёт соперника во втором тайме.`;
+        scenarioText = `«${fx.homeName}»${homeStarTag} понесётся вперёд при поддержке трибун, пропустит острую контратаку, но дожмёт соперника во втором тайме.`;
       } else if (diff <= -3) {
         hg = 1; ag = rng() > 0.6 ? 3 : 2;
         scenarioTitle = "Горячий выездной сценарий";
-        scenarioText = `Матч пойдёт на встречных курсах, и «${fx.awayName}» за счёт самоотдачи вырвет победу в концовке.`;
+        scenarioText = `Матч пойдёт на встречных курсах, и «${fx.awayName}»${awayStarTag} за счёт самоотдачи вырвет победу в концовке.`;
       } else {
         hg = 2; ag = 2;
         scenarioTitle = "Эмоциональная перестрелка";
-        scenarioText = `Быстрый первый мяч разожжёт игру, и болельщики увидят открытый футбол с голами в обе стороны.`;
+        scenarioText = `Быстрый первый мяч разожжёт игру, и ${homeStar || "лидеры хозяев"} с ${awayStar || "атакой гостей"} подарят открытый футбол с голами в обе стороны.`;
       }
     } else if (ex.id === "shirokov") {
       const upset = rng() > 0.42;
       if (upset && diff >= 0) {
         hg = 1; ag = 1;
         scenarioTitle = "Осечка фаворита из-за самоуверенности";
-        scenarioText = `«${fx.homeName}» создаст достаточно моментов, но пижонство в завершении оставит хозяевам только ничью.`;
+        scenarioText = `«${fx.homeName}»${homeStarTag} создаст достаточно моментов, но пижонство в завершении оставит хозяевам только ничью.`;
       } else if (diff <= -3) {
         hg = 0; ag = 2;
         scenarioTitle = "Холодный расчёт гостей";
-        scenarioText = `«${fx.awayName}» накажет соперника за каждую ошибку при выходе из обороны и заберёт три очка.`;
+        scenarioText = `«${fx.awayName}»${awayStarTag} накажет соперника за каждую ошибку при выходе из обороны и заберёт три очка.`;
       } else {
         hg = 1; ag = 0;
         scenarioTitle = "Разница в качестве решений";
-        scenarioText = `В нервной игре без лишнего блеска всё решит один точный розыгрыш в финальной трети поля.`;
+        scenarioText = `В нервной игре без лишнего блеска всё решит один точный розыгрыш — ${homeStar || "ключевой лидер хозяев"} найдёт свой момент.`;
       }
     } else {
       if (diff >= 4) {
         hg = 2; ag = 0;
         scenarioTitle = "Преимущество по темпу и xG";
-        scenarioText = `«${fx.homeName}» реализует своё преимущество в движении после перерыва и заберёт рабочий матч.`;
+        scenarioText = `«${fx.homeName}»${homeStarTag} реализует своё преимущество в движении после перерыва и заберёт рабочий матч.`;
       } else if (diff <= -4) {
         hg = 1; ag = 2;
         scenarioTitle = "Скорость на флангах гостей";
-        scenarioText = `«${fx.awayName}» острее сыграет на пространстве и сумеет увезти победу.`;
+        scenarioText = `«${fx.awayName}»${awayStarTag} острее сыграет на пространстве и сумеет увезти победу.`;
       } else {
         hg = 1; ag = 1;
         scenarioTitle = "Спор до последней минуты";
-        scenarioText = `Обе команды найдут свой шанс у чужой штрафной и разойдутся результативной ничьей.`;
+        scenarioText = `Обе команды (${homeStar || fx.homeName} против ${awayStar || fx.awayName}) найдут свой шанс у чужой штрафной и разойдутся ничьей.`;
       }
     }
 
@@ -1908,10 +2085,10 @@ ${mainExperts.map((e) => `- ${e.id} (${e.name}): ${e.specialty}. Манера п
 
 Конкретный сыгранный тур в центре программы: ${roundTitle} (матчей: ${snap.doneMatches.length}).
 Матчи этого тура (для выбора темы, НЕ спойли счёт в афише):
-${snap.doneMatches.map((m) => `- ${m.homeName} — ${m.awayName} (счёт ${m.hg}:${m.ag}, перелом: ${m.turningPoint})`).join("\n")}
+${snap.doneMatches.map((m) => `- ${m.homeName} — ${m.awayName} (счёт ${m.hg}:${m.ag}, голы: ${m.scorers.slice(0, 3).join(", ") || "без голов"}, перелом: ${m.turningPoint})`).join("\n")}
 
 Следующий тур / ближайшие матчи для прогнозов экспертов (их ${poolFx.length}; для КАЖДОГО fixtureId сгенерируй ${mainExperts.length} прогнозов — по одному от каждого expertId, итого ${expectedPredCount} объектов в predictions):
-${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.awayName}", турнир: "${f.compLabel}", раунд: "${f.round}", время: "${f.matchDate} ${f.matchTime}", сила хозяев/гостей: ${f.homeStr}/${f.awayStr}${f.derby ? ", ДЕРБИ" : ""}`).join("\n")}
+${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.awayName}", турнир: "${f.compLabel}", раунд: "${f.round}", время: "${f.matchDate} ${f.matchTime}", тренеры: ${f.homeCoach || "штаб хозяев"} vs ${f.awayCoach || "штаб гостей"}, лидеры хозяев: ${(f.homeKeyPlayers || []).join(", ")}, лидеры гостей: ${(f.awayKeyPlayers || []).join(", ")}, сила хозяев/гостей: ${f.homeStr}/${f.awayStr}${f.derby ? ", ДЕРБИ" : ""}`).join("\n")}
 
 Верни строго JSON-объект вида:
 {
@@ -2041,20 +2218,20 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
   }
 
   function computeActTargetQuotas(doneMatchesCount: number): number[] {
-    // Суммарный ориентир в диапазоне 325–350 (идеально ~338 реплик)
+    // 6 разделов: actIndex 3 («Интервью и состояние игроков») короткий на 50–70 слов (4 реплики), суммарный ориентир ~338
     if (doneMatchesCount <= 0) {
-      return [56, 72, 62, 74, 74]; // = 338
+      return [54, 70, 60, 4, 75, 75]; // = 338
     }
     if (doneMatchesCount === 1) {
-      return [50, 108, 56, 62, 62]; // = 338
+      return [48, 106, 54, 4, 63, 63]; // = 338
     }
     if (doneMatchesCount === 2) {
-      return [42, 136, 52, 54, 54]; // = 338
+      return [40, 134, 50, 4, 55, 55]; // = 338
     }
     if (doneMatchesCount <= 4) {
-      return [38, 160, 46, 47, 47]; // = 338
+      return [36, 158, 44, 4, 48, 48]; // = 338
     }
-    return [34, 178, 44, 41, 41]; // = 338
+    return [32, 174, 42, 4, 43, 43]; // = 338
   }
 
   function buildDeterministicActLines(
@@ -2150,7 +2327,14 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         "Представление участников"
       );
       const scoreLineSummary = doneAll.length
-        ? doneAll.map((m) => `«${m.homeName}» — «${m.awayName}» (${m.hg}:${m.ag})`).join(", ")
+        ? doneAll.map((m) => {
+            const topNote = m.scorers.length
+              ? ` [забили: ${m.scorers.slice(0, 2).map((s: string) => s.replace(/\s*\(.*?\)/g, "")).join(", ")}]`
+              : m.motm
+                ? ` [лучший: ${m.motm}]`
+                : "";
+            return `«${m.homeName}» — «${m.awayName}» (${m.hg}:${m.ag})${topNote}`;
+          }).join(", ")
         : "свежие матчи игрового дня";
       const tableSummaryText = snap.focusedRound?.comp === "cup" && snap.tournamentScenarios.cupGroups.length
         ? snap.tournamentScenarios.cupGroups.slice(0, 2).map((g: any) => g.summaryLine).join("; ")
@@ -2396,10 +2580,11 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
             { focusFixtureId: dm.id }
           );
         }
-        if (dm.topPerformers.length || dm.lowPerformers.length) {
+        if (dm.topPerformers.length || dm.lowPerformers.length || dm.homeKeyPlayers.length || dm.awayKeyPlayers.length) {
+          const fallbackStars = [...dm.homeKeyPlayers.slice(0, 2), ...dm.awayKeyPlayers.slice(0, 2)].join(", ");
           push(
             shnyak,
-            `Если говорить персоналиями по оценкам матча: ${dm.topPerformers.length ? `ярче всех выглядели ${dm.topPerformers.join(", ")}` : `лидеры тянули команду на себе`}.${dm.lowPerformers.length ? ` А вот у ${dm.lowPerformers.join(", ")} игра откровенно не пошла — слишком много проигранной борьбы в ключевых зонах.` : ""}`,
+            `Если говорить персоналиями по оценкам матча: ${dm.topPerformers.length ? `ярче всех выглядели ${dm.topPerformers.join(", ")}` : `на ведущих ролях были ${fallbackStars || "лидеры обеих команд"}`}.${dm.lowPerformers.length ? ` А вот у ${dm.lowPerformers.join(", ")} игра откровенно не пошла — слишком много проигранной борьбы в ключевых зонах.` : fallbackStars && dm.topPerformers.length ? ` Отдельно отмечу вклад ключевых игроков в составе — ${fallbackStars}.` : ""}`,
             pairTag,
             { focusFixtureId: dm.id }
           );
@@ -2584,17 +2769,60 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       }
       push(
         shnyak,
-        `Сергей, спасибо за честный разбор без уходов от неудобных вопросов! А мы как раз видим, как все эти судейские и игровые сюжеты уже перекроили расклад в турнирной таблице.`,
-        "Переход к таблицам"
+        `Сергей, спасибо за честный разбор без уходов от неудобных вопросов! А перед тем как перейти к таблице, давайте буквально в паре фраз оценим слова тренеров и футболистов до, в перерыве и после матчей — и их реальное состояние.`,
+        "Переход к интервью"
       );
       return out;
     }
 
     if (actIndex === 3) {
+      // Строго компактный блок на 50–70 слов: разбор интервью тренеров и футболистов ДО, ВО ВРЕМЯ (перерыв) и ПОСЛЕ матчей
+      const m0 = doneAll[0];
+      const m1 = doneAll[1] || doneAll[0];
+      const cleanName = (nm?: string) => String(nm || "").replace(/\s*\(.*?\)/g, "").trim();
+      const cHome = m0?.preCoachHome || m0?.coachHome || (m0 ? `штаб «${m0.homeName}»` : "тренеры команд");
+      const cAway = m1?.postCoachAway || m1?.coachAway || (m1 ? `наставник «${m1.awayName}»` : "тренеры соперников");
+      const htPl = m0?.htPlayerHome || m0?.htPlayerAway || cleanName(m0?.homeKeyPlayers?.[0]) || cleanName(m0?.awayKeyPlayers?.[0]) || "игроки основы";
+      const postStar = m0?.motm || m1?.motm || cleanName(m1?.homeKeyPlayers?.[0]) || "лидеры атак";
+      const htQ = m0?.halftimeQuoteHome || m0?.halftimeQuoteAway;
+      const preQ = m0?.preQuoteHome || m0?.preQuoteAway;
+      const postQ = m0?.postQuoteHome || m0?.postQuoteAway || m0?.motmQuote;
+
+      const rawInterviewLines = [
+        {
+          prof: shnyak,
+          text: preQ
+            ? `${cHome} ещё до стартового свистка говорил про прессинг — и эти ожидания полностью подтвердились на поле.`
+            : `${cHome} перед матчем требовал от «${m0?.homeName || "команды"}» плотного прессинга и скорости с первых минут.`,
+          tag: "Интервью: до матча",
+          fxId: m0?.id,
+        },
+        {
+          prof: pisar,
+          text: htQ
+            ? `В перерыве ${htPl} точно передал настрой раздевалки, хотя по рывкам уже чувствовалась накопившаяся усталость.`
+            : `В перерыве ${htPl} честно признал проблемы с подбором — по движению было видно, что ноги уже подсели.`,
+          tag: "Интервью: перерыв и тонус",
+          fxId: m0?.id,
+        },
+        {
+          prof: vet,
+          text: postQ
+            ? `После свистка ${postStar} и ${cAway} выдали честные эмоции — по тону видно, кто отдал всё без остатка.`
+            : `А после игры слова ${postStar} и ${cAway} показали главное: физически команды на пределе, но характер держат.`,
+          tag: "Интервью: после матча",
+          fxId: m1?.id,
+        },
+      ];
+      rawInterviewLines.forEach((ln) => push(ln.prof, ln.text, ln.tag, ln.fxId ? { focusFixtureId: ln.fxId } : undefined));
+      return enforceWordRangeOnLines(out, 70);
+    }
+
+    if (actIndex === 4) {
       const scen = snap.tournamentScenarios;
       push(
         shnyak,
-        `Давайте разложим не просто текущую таблицу сезона ${snap.season}, а реальные математические расклады команд на ближайшие туры — кто и что должен сделать, чтобы взять золото, пробиться в плей-офф или спастись.${top1 ? ` В РПЛ при ${scen.rplRoundsLeft} оставшихся турах лидирует «${top1.name}» (${top1.pts} очк.)` : ""}${top2 ? `, «${top2.name}» (${top2.pts} очк.) идёт следом` : ""}${top3 ? `, а «${top3.name}» (${top3.pts} очк.) остаётся в прямой гонке.` : ""}`,
+        `Давайте разложим не просто текущую таблицу сезона ${snap.season}, а реальные математические расклады команд на ближайшие туры — кто и что должен сделать, чтобы взять золото, пробиться в плей-офф или спастись.${top1 ? ` В РПЛ при ${scen.rplRoundsLeft} оставшихся турах лидирует «${top1.name}» (${top1.pts} очк.${top1.keyPlayers?.[0] ? `, впереди ведёт ${top1.keyPlayers[0]}` : ""})` : ""}${top2 ? `, «${top2.name}» (${top2.pts} очк.${top2.keyPlayers?.[0] ? `, лидер — ${top2.keyPlayers[0]}` : ""}) идёт следом` : ""}${top3 ? `, а «${top3.name}» (${top3.pts} очк.) остаётся в прямой гонке.` : ""}`,
         "Таблицы и расклады РПЛ"
       );
       if (scen.rplTitleContenders.length) {
@@ -2638,7 +2866,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         push(
           vet,
           isBubnov
-            ? `А вы в подвал таблицы РПЛ посмотрите! Между «${bot0.name}» (${bot0.pts} очк.) и «${bot1.name}» (${bot1.pts} очк.) — настоящая рубка за то, чтобы не улететь в стыки 13–14 мест или в прямой вылет 15–16! Там каждый матч стоит финала.`
+            ? `А вы в подвал таблицы РПЛ посмотрите! Между «${bot0.name}» (${bot0.pts} очк.${bot0.keyPlayers?.[0] ? `, вся надежда на ${bot0.keyPlayers[0]}` : ""}) и «${bot1.name}» (${bot1.pts} очк.) — настоящая рубка за то, чтобы не улететь в стыки 13–14 мест или в прямой вылет 15–16! Там каждый матч стоит финала.`
             : `Да и внизу таблицы РПЛ жарко не меньше, чем наверху! «${bot0.name}» (${bot0.pts} очк.) и «${bot1.name}» (${bot1.pts} очк.) считают каждое очко до зоны спасения и 13–14 стыковых мест.`,
           "Борьба за выживание"
         );
@@ -2651,7 +2879,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       if (fnl0) {
         push(
           shnyak,
-          `В Первой лиге (ФНЛ, осталось ${scen.fnlRoundsLeft} туров) «${fnl0.name}» держит ${fnl0.pts} очк.${fnl1 ? `, «${fnl1.name}» (${fnl1.pts} очк.) идёт на второй прямой путёвке в РПЛ` : ""}${fnl2 ? `, а «${fnl2.name}» (${fnl2.pts} очк.) цепляется за зону стыков (3–4 места)` : ""}.`,
+          `В Первой лиге (ФНЛ, осталось ${scen.fnlRoundsLeft} туров) «${fnl0.name}» держит ${fnl0.pts} очк.${fnl0.keyPlayers?.[0] ? ` (выделяется ${fnl0.keyPlayers[0]})` : ""}${fnl1 ? `, «${fnl1.name}» (${fnl1.pts} очк.) идёт на второй прямой путёвке в РПЛ` : ""}${fnl2 ? `, а «${fnl2.name}» (${fnl2.pts} очк.) цепляется за зону стыков (3–4 места)` : ""}.`,
           "Первая лига (ФНЛ)"
         );
         push(
@@ -2698,7 +2926,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       push(
         pisar,
         ntNext
-          ? `И всё, что мы сегодня разобрали, напрямую ложится на стол тренерскому штабу сборной России. Впереди матч против команды «${ntNext.opponent}» (${ntNext.date}), и прямо сейчас несколько человек из этого тура сами выбили себе место в заявке.`
+          ? `И всё, что мы сегодня разобрали, напрямую ложится на стол тренерскому штабу сборной России. Впереди матч против команды «${ntNext.opponent}» (${ntNext.date}), и прямо сейчас ${s0 ? `${s0.name} из «${s0.teamName}»` : "лучшие игроки тура"} сами выбили себе место в заявке.`
           : `И конечно, каждый такой тур внимательно просматривается штабом сборной России и молодёжки U21 — конкуренция за центр поля и фланги сейчас живая как никогда.`,
         "Сборная России"
       );
@@ -2710,7 +2938,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         "Сборная России"
       );
 
-      const act3Extras = [
+      const act4Extras = [
         () => {
           push(cherd, `Слушайте, ещё один любопытный тренд: молодые игроки в этом сезоне перестали бояться брать игру на себя в концовках. Раньше отдавали мяч старшим — сейчас сами лезут в обыгрыш.`, "Тренды сезона");
           push(shnyak, `Потому что тренеры поняли: без смелости в финальной трети плотную оборону не вскроешь, сколько ни перекатывай мяч поперёк центра.`, "Тренды сезона");
@@ -2720,10 +2948,10 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           push(pisar, `Тут многое зависит от опытных партнёров в раздевалке и от того, как быстро тренер возвращает игрока на землю после первого провала.`, "Тренды сезона");
         },
       ];
-      let e3 = 0;
+      let e4 = 0;
       while (out.length < targetForAct - 1) {
-        act3Extras[e3 % act3Extras.length]();
-        e3++;
+        act4Extras[e4 % act4Extras.length]();
+        e4++;
       }
       push(
         cherd,
@@ -2733,21 +2961,21 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       return out;
     }
 
-    // actIndex === 4: Превью следующего тура и прогнозы экспертов
+    // actIndex === 5: Превью следующего тура и прогнозы экспертов
     push(
       cherd,
-      `Итак, заглядываем вперёд — в ${snap.upcomingRoundTitle}.${todayList[0] ? ` Сразу же на афише горит пара «${todayList[0].homeName}» — «${todayList[0].awayName}»${todayList[0].derby ? " (горячее дерби!)" : ""}, да и в остальных встречах интриги хоть отбавляй.` : " Календарь плотный, времени на долгую передышку ни у кого нет."}`,
+      `Итак, заглядываем вперёд — в ${snap.upcomingRoundTitle}.${todayList[0] ? ` Сразу же на афише горит пара «${todayList[0].homeName}» — «${todayList[0].awayName}»${todayList[0].derby ? " (горячее дерби!)" : ""}${todayList[0].homeKeyPlayers?.[0] ? `, где ждём перформанса от ${todayList[0].homeKeyPlayers[0]}` : ""}, да и в остальных встречах интриги хоть отбавляй.` : " Календарь плотный, времени на долгую передышку ни у кого нет."}`,
       "Превью тура"
     );
     if (todayList.length >= 2) {
       push(
         shnyak,
-        `Я уже прикинул календарь ближайших дней: кроме «${todayList[0].homeName}» — «${todayList[0].awayName}», очень коварной выглядит игра «${todayList[1].homeName}» — «${todayList[1].awayName}»${todayList[2] ? ` и встреча «${todayList[2].homeName}» — «${todayList[2].awayName}»` : ""}. Тут важнее всего даже не громкое имя, а то, кто быстрее восстановится после прошедшего тура и лучше перенесёт переезд.`,
+        `Я уже прикинул календарь ближайших дней: кроме «${todayList[0].homeName}» — «${todayList[0].awayName}», очень коварной выглядит игра «${todayList[1].homeName}» — «${todayList[1].awayName}»${todayList[2] ? ` и встреча «${todayList[2].homeName}» — «${todayList[2].awayName}»` : ""}. Тут важнее всего даже не громкое имя, а то, в какой форме подойдут лидеры вроде ${todayList[1].homeKeyPlayers?.[0] || "ключевых форвардов"} и как команды перенесут переезд.`,
         "Превью тура"
       );
       push(
         pisar,
-        `И фактор первого гола в следующем туре будет колоссальным. Команды, которые только что пережили эмоциональные матчи, часто начинают следующую игру осторожнее — первые полчаса могут быть очень закрытыми.`,
+        `И фактор первого гола в следующем туре будет колоссальным. Тренеры сейчас внимательно следят за свежестью игроков после плотного графика — первые полчаса могут быть очень осторожными.`,
         "Превью тура"
       );
     }
@@ -2761,10 +2989,12 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
     Array.from(predsByFixture.values()).forEach((fxPreds, mIdx) => {
       const firstP = fxPreds[0];
       if (!firstP) return;
+      const fxMeta = todayList.find((t: any) => t.id === firstP.fixtureId);
+      const playersMention = [fxMeta?.homeKeyPlayers?.[0], fxMeta?.awayKeyPlayers?.[0]].filter(Boolean).join(" против ");
       const opener = [cherd, shnyak, pisar, shirok, vet][mIdx % 5];
       push(
         opener,
-        `Теперь к паре «${firstP.homeName}» — «${firstP.awayName}» (${firstP.compLabel}) — здесь каждый из нас зафиксирует свой прогноз и сценарий.`,
+        `Теперь к паре «${firstP.homeName}» — «${firstP.awayName}» (${firstP.compLabel})${playersMention ? ` — ждём дуэли ${playersMention}` : ""} — здесь каждый из нас зафиксирует свой прогноз и сценарий.`,
         `${firstP.homeName} — ${firstP.awayName}`,
         { focusFixtureId: firstP.fixtureId }
       );
@@ -2796,10 +3026,10 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         push(pisar, `Да, и ждём свежих тактических сюрпризов от тренеров — благо плотность таблицы заставляет искать нестандартные решения.`, "Финал");
       },
     ];
-    let e4 = 0;
+    let e5 = 0;
     while (out.length < targetForAct - 2) {
-      closingExtras[e4 % closingExtras.length]();
-      e4++;
+      closingExtras[e5 % closingExtras.length]();
+      e5++;
     }
 
     push(
@@ -2836,11 +3066,12 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       : experts[(slotIdx + actIdx) % experts.length];
 
     if (actIdx === 1 && dm) {
+      const starHint = dm.topPerformers[0] || dm.homeKeyPlayers[0] || dm.awayKeyPlayers[0] || "";
       const variants = [
         `Если ещё раз вернуться к деталям «${dm.homeName}» — «${dm.awayName}», посмотрите, насколько изменилась плотность линий после перерыва: ${dm.halftimeScore ? `после ${dm.halftimeScore} в первом тайме` : "во второй половине"} цена любой ошибки на подборе взлетела вдвое.`,
         `И в этом же матче «${dm.homeName}» — «${dm.awayName}» обращает на себя внимание психология после эпизода «${dm.turningPoint}»: одна команда сразу поверила в свой план, а другая зажалась в собственной штрафной.`,
         `Причём при итоговых ${dm.hg}:${dm.ag} ${dm.statsSummary ? `статистика (${dm.statsSummary}) подтверждает, что дело не в одном шальном отскоке, а в том, кто дольше держал структуру.` : "всё решили мелкие детали в единоборствах и своевременные перестроения."}`,
-        `Да, и по индивидуальным действиям в «${dm.homeName}» — «${dm.awayName}»${dm.motm ? ` игра ${dm.motm} стала ориентиром для партнёров` : " лидеры взяли на себя игру в самый тяжёлый момент"} — вот из таких отрезков и складывается результат тура.`,
+        `Да, и по индивидуальным действиям в «${dm.homeName}» — «${dm.awayName}»${dm.motm ? ` игра ${dm.motm} стала ориентиром для партнёров` : starHint ? ` выделялся ${starHint}` : " лидеры взяли на себя игру в самый тяжёлый момент"} — вот из таких отрезков и складывается результат тура.`,
       ];
       return {
         speakerId: sp.id,
@@ -2863,9 +3094,9 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       };
     }
 
-    if (actIdx === 3) {
+    if (actIdx === 4) {
       const text = top1 && top2
-        ? `И возвращаясь к гонке между «${top1.name}» (${top1.pts} очк.) и «${top2.name}» (${top2.pts} очк.) — на таком плотном графике глубина скамейки и свежесть опорной зоны весят больше любой красивой схемы на доске.`
+        ? `И возвращаясь к гонке между «${top1.name}» (${top1.pts} очк.) и «${top2.name}» (${top2.pts} очк.) — на таком плотном графике глубина скамейки, решения тренеров и форма лидеров вроде ${top1.keyPlayers?.[0] || "ведущих бомбардиров"} весят больше любой красивой схемы на доске.`
         : `Плотный календарь сейчас безжалостно проверяет ширину состава каждой команды: кто не выдерживает ритм, моментально теряет позиции в таблице.`;
       return {
         speakerId: sp.id,
@@ -2874,7 +3105,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       };
     }
 
-    if (actIdx === 4 && pr) {
+    if (actIdx === 5 && pr) {
       const text = `Ещё один штрих к паре «${pr.homeName}» — «${pr.awayName}» (прогноз ${pr.predictedScore}): важно, кто именно забьёт первым — если игра вскроется до перерыва, концовка там превратится в настоящие качели.`;
       return {
         speakerId: sp.id,
@@ -2930,13 +3161,14 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
     const totalCount = () => actsCopy.reduce((sum, arr) => sum + arr.length, 0);
     const quotas = computeActTargetQuotas(snap.doneMatches.length);
 
-    // 1. Для engine/hybrid гарантируем минимум 325 реплик шаблонными вставками; для чистого AI-выпуска не подмешиваем заготовленные реплики
+    // 1. Для engine/hybrid гарантируем минимум 325 реплик шаблонными вставками; короткий блок интервью (act 3) не раздуваем
     const minGuard = generatedBy === "ai" ? 160 : TARGET_REPLICAS_MIN;
     let padGuard = 0;
     while (totalCount() < minGuard && padGuard < 400) {
       let bestAct = 1;
       let bestDeficit = -999;
       for (let a = 0; a < ACT_DEFS.length; a++) {
+        if (a === 3) continue;
         const deficit = (quotas[a] || 40) - actsCopy[a].length;
         if (deficit > bestDeficit) {
           bestDeficit = deficit;
@@ -2956,10 +3188,11 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
     const effectiveMax = Math.max(TARGET_REPLICAS_MAX, 315 + predictions.length);
     let trimGuard = 0;
     while (totalCount() > effectiveMax && trimGuard < 400) {
-      // Находим раздел с наибольшим перебором относительно квоты
+      // Находим раздел с наибольшим перебором относительно квоты (акт 3 интервью на 50–70 слов не трогаем)
       let overAct = 1;
       let maxOver = -999;
       for (let a = 0; a < ACT_DEFS.length; a++) {
+        if (a === 3) continue;
         const over = actsCopy[a].length - (quotas[a] || 40);
         if (over > maxOver && actsCopy[a].length > 10) {
           maxOver = over;
@@ -3182,7 +3415,8 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
    - Обращения по именам и по-свойски («Жор», «Дим», «Коль», «Ром», «Серёж», «Александр Викторович» / «Евгений Серафимович»), перебивания, несогласие, ирония, риторические вопросы, настоящий футбольный язык (подбор, обрез, привоз, полуфланг, низкий блок, второй темп, стандарт, разрыв между линиями, навал, контрпрессинг, сушить игру).
    - У каждого свой темперамент: Черданцев заводится от драмы и концовок, Шнякин бьёт цифрами, микродеталями и реакциями бровки, Писарев раскладывает тренерские схемы и замены, Широков язвит и рубит правду без скидок на имена, Ловчев болеет сердцем и требует характера, Бубнов громит за процент брака, ТТД и провалы опорной зоны, Лапочкин держит ледяное спокойствие и разбирает трактовки правил.
 6) НИКОГДА не упоминай количество реплик, хронометраж, «Матч ТВ», ставки, коэффициенты и деньги. Отвечай строго валидным JSON.
-7) ЗАПРЕТ НА ПОВТОРЫ И ДУБЛИ: категорически нельзя повторять одни и те же фразы, вводные штампы, пересказывать уже озвученный счёт по второму кругу или дублировать чужую мысль другими словами! Каждая реплика обязана продвигать разговор дальше и давать новый аргумент, тактический ракурс, эпизод или расклад.`;
+7) ЗАПРЕТ НА ПОВТОРЫ И ДУБЛИ: категорически нельзя повторять одни и те же фразы, вводные штампы, пересказывать уже озвученный счёт по второму кругу или дублировать чужую мысль другими словами! Каждая реплика обязана продвигать разговор дальше и давать новый аргумент, тактический ракурс, эпизод или расклад.
+8) КОНКРЕТНЫЕ ФАМИЛИИ ИГРОКОВ, ТРЕНЕРОВ И КЛУБОВ: обязательно называй в разборе реальные имена и фамилии футболистов (бомбардиров, распасовщиков, защитников, вратарей, лучших и провалившихся игроков матча), главных тренеров и названия клубов из переданных фактов (scorers, topPerformers, lowPerformers, homeKeyPlayers, awayKeyPlayers, coaches, motm, keyPlayers). Категорически избегай обезличенных фраз вроде «нападающий хозяев» или «вратарь гостей», когда фамилия игрока есть в данных!`;
   }
 
   function normalizeLineForDedupe(text: string): string {
@@ -3292,6 +3526,8 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       round: m.round,
       derby: m.derby,
       coaches: [m.coachHome ? `${m.homeName}: ${m.coachHome}` : "", m.coachAway ? `${m.awayName}: ${m.coachAway}` : ""].filter(Boolean).join("; "),
+      homeKeyPlayers: m.homeKeyPlayers,
+      awayKeyPlayers: m.awayKeyPlayers,
       tactics: [m.tacticsHome ? `${m.homeName}: ${m.tacticsHome}` : "", m.tacticsAway ? `${m.awayName}: ${m.tacticsAway}` : ""].filter(Boolean).join("; "),
       weather: m.weather || "",
       statsSummary: m.statsSummary || "",
@@ -3309,6 +3545,28 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
       halftimeAdjustments: m.halftimeAdjustments || "",
       postQuotes: [m.postQuoteHome ? `${m.homeName}: «${m.postQuoteHome}»` : "", m.postQuoteAway ? `${m.awayName}: «${m.postQuoteAway}»` : ""].filter(Boolean).join(" | "),
     };
+  }
+
+  function enforceWordRangeOnLines(lines: any[], maxWords = 70): any[] {
+    const countWords = (txt: string) => String(txt || "").trim().split(/\s+/).filter(Boolean).length;
+    const totalWords = () => lines.reduce((s, l) => s + countWords(l.text), 0);
+    if (totalWords() <= maxWords + 2) return lines;
+    const out = lines.map((l) => ({ ...l }));
+    while (out.length > 3 && totalWords() > maxWords) {
+      out.pop();
+    }
+    if (totalWords() > maxWords + 2) {
+      const perCap = Math.max(12, Math.floor(maxWords / Math.max(1, out.length)));
+      for (const item of out) {
+        const words = String(item.text || "").trim().split(/\s+/).filter(Boolean);
+        if (words.length > perCap) {
+          let cut = words.slice(0, perCap).join(" ").replace(/[,;:\-–—]+$/g, "");
+          if (!/[.!?]$/.test(cut)) cut += ".";
+          item.text = cut;
+        }
+      }
+    }
+    return out;
   }
 
   function buildActPromptSpec(
@@ -3354,6 +3612,11 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           score: `${m.hg}:${m.ag}${m.penScore ? ` (пен. ${m.penScore})` : ""}`,
           comp: m.compLabel,
           derby: !!m.derby,
+          coaches: [m.coachHome, m.coachAway].filter(Boolean),
+          scorers: m.scorers.slice(0, 4),
+          topPerformers: m.topPerformers.slice(0, 2),
+          homeKeyPlayers: m.homeKeyPlayers.slice(0, 2),
+          awayKeyPlayers: m.awayKeyPlayers.slice(0, 2),
         })),
         rplStandingsOverview: snap.rplStandingsBrief.slice(0, 8),
         rplBottomOverview: snap.rplStandingsBrief.slice(-4),
@@ -3385,9 +3648,34 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           cards: m.cards,
           varEpisodes: m.varEpisodes,
           turningPoint: m.turningPoint,
+          involvedPlayers: [...m.homeKeyPlayers.slice(0, 2), ...m.awayKeyPlayers.slice(0, 2)],
         })),
       };
     } else if (actIndex === 3) {
+      contextObj = {
+        focusedTour: roundTitle,
+        matchInterviewsDigest: snap.doneMatches.slice(0, 5).map((m) => ({
+          fixtureId: m.id,
+          pair: `${m.homeName} — ${m.awayName}`,
+          finalScore: `${m.hg}:${m.ag}`,
+          halftimeScore: m.halftimeScore,
+          preMatch: {
+            home: m.preQuoteHome ? `${m.preCoachHome || m.coachHome || m.homeName}: «${m.preQuoteHome}»` : m.preCoachHome || m.coachHome,
+            away: m.preQuoteAway ? `${m.preCoachAway || m.coachAway || m.awayName}: «${m.preQuoteAway}»` : m.preCoachAway || m.coachAway,
+          },
+          halftimePlayers: {
+            home: m.halftimeQuoteHome ? `${m.htPlayerHome || m.homeKeyPlayers[0] || m.homeName}: «${m.halftimeQuoteHome}»` : m.htPlayerHome || m.homeKeyPlayers[0],
+            away: m.halftimeQuoteAway ? `${m.htPlayerAway || m.awayKeyPlayers[0] || m.awayName}: «${m.halftimeQuoteAway}»` : m.htPlayerAway || m.awayKeyPlayers[0],
+          },
+          postMatch: {
+            home: m.postQuoteHome ? `${m.postCoachHome || m.coachHome || m.homeName}: «${m.postQuoteHome}»` : m.postCoachHome || m.coachHome,
+            away: m.postQuoteAway ? `${m.postCoachAway || m.coachAway || m.awayName}: «${m.postQuoteAway}»` : m.postCoachAway || m.coachAway,
+            motm: m.motm ? `${m.motm}${m.motmMood ? ` (настрой: ${m.motmMood})` : ""}${m.motmQuote ? `: «${m.motmQuote}»` : ""}` : "",
+          },
+          keyPlayersState: [...m.homeKeyPlayers.slice(0, 2), ...m.awayKeyPlayers.slice(0, 2)],
+        })),
+      };
+    } else if (actIndex === 4) {
       contextObj = {
         focusedTour: roundTitle,
         rplTop: snap.rplLeaders,
@@ -3403,16 +3691,22 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
         ruleNote: "В ФНЛ зарубежные топ-клубы не заходят — только редкие скромные клубы и слабые лиги.",
       };
     } else {
+      const upFxList = (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches).slice(0, 8);
+      const upMap = new Map(upFxList.map((m) => [m.id, m]));
       const groupedForecasts: any[] = [];
       const fxForecastMap = new Map<string, any>();
       for (const p of predictions) {
         if (!fxForecastMap.has(p.fixtureId)) {
+          const upMeta = upMap.get(p.fixtureId);
           const grp = {
             fixtureId: p.fixtureId,
             match: `${p.homeName} — ${p.awayName}`,
             comp: p.compLabel,
             date: p.matchDate,
             time: p.matchTime,
+            coaches: upMeta ? `${upMeta.homeCoach || p.homeName} vs ${upMeta.awayCoach || p.awayName}` : "",
+            homeKeyPlayers: upMeta?.homeKeyPlayers || [],
+            awayKeyPlayers: upMeta?.awayKeyPlayers || [],
             forecasts: [] as any[],
           };
           fxForecastMap.set(p.fixtureId, grp);
@@ -3435,7 +3729,7 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           rplTitleContenders: snap.tournamentScenarios.rplTitleContenders.slice(0, 5),
           cupGroupsCritical: snap.tournamentScenarios.cupGroups.filter((g: any) => !g.isFinished).slice(0, 4).map((g: any) => g.summaryLine),
         },
-        todayFixtures: (snap.todayMatches.length ? snap.todayMatches : snap.upcomingMatches).slice(0, 8).map((m) => ({
+        todayFixtures: upFxList.map((m) => ({
           fixtureId: m.id,
           pair: `${m.homeName} — ${m.awayName}`,
           comp: m.compLabel,
@@ -3444,6 +3738,10 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
           time: m.matchTime,
           derby: m.derby,
           weather: m.weather,
+          homeCoach: m.homeCoach,
+          awayCoach: m.awayCoach,
+          homeKeyPlayers: m.homeKeyPlayers,
+          awayKeyPlayers: m.awayKeyPlayers,
         })),
         upcomingFixturesForecasts: groupedForecasts,
       };
@@ -3451,25 +3749,27 @@ ${poolFx.map((f) => `- fixtureId: "${f.id}", пара: "${f.homeName} — ${f.aw
 
     const panelNames = experts.map((e) => e.shortName).join(", ");
     const allParticipantNames = [...experts, refereeExpert].map((e) => e.name).join(", ");
-    const minL = Math.max(24, targetLines - 4);
-    const maxL = Math.max(targetLines + 6, actIndex === 4 ? predictions.length + 14 : targetLines + 4);
+    const minL = actIndex === 3 ? 3 : Math.max(24, targetLines - 4);
+    const maxL = actIndex === 3 ? 5 : Math.max(targetLines + 6, actIndex === 5 ? predictions.length + 14 : targetLines + 4);
     const tourInstruction =
       actIndex === 0
         ? `Сгенерируй от ${minL} до ${maxL} реплик. ОБЯЗАТЕЛЬНАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ ОТКРЫТИЯ ПРОГРАММЫ «${slotMeta.showBrand}» (без повторов одних и тех же мыслей!):
 (1) ПРИВЕТСТВИЕ И МЕСТО ДЕЙСТВИЯ: ${experts[0]?.name || "Георгий Черданцев"} (speakerId: "${experts[0]?.id || "cherdantsev"}") тепло приветствует зрителей (${slotMeta.isNight ? "прямой ночной эфир" : "живой эфир"}) и рассказывает, где все находятся (футбольная студия канала «ТВ», программа «${slotMeta.showBrand}»);
 (2) ПРЕДСТАВЛЕНИЕ ВСЕХ УЧАСТНИКОВ: далее ведущий называет себя и поимённо представляет КАЖДОГО участника из participantsToIntroduce (${allParticipantNames}) — включая судейского эксперта ${refereeExpert.name}, который подключится позже, — а каждый эксперт за столом (${panelNames}) отвечает короткой живой репликой в своём характере (topicTag «Приветствие и студия» / «Представление участников»);
-(3) КОРОТКИЙ ОБЗОР ТУРА И ТАБЛИЦЫ ПЕРЕД ДИСКУССИЕЙ (ОБЯЗАТЕЛЬНО ДО АНАЛИЗА И СПОРОВ!): в 2–4 ёмких живых репликах (topicTag «Обзор тура и таблицы») ведущий или Дмитрий Шнякин кратко подводит черту под ${roundTitle}: что тур завершился и результаты матчей получились очень разными/непредсказуемыми, коротко и чётко озвучивает результаты сыгранных игр из roundMatchResults и актуальную турнирную таблицу (rplStandingsOverview / fnlStandingsTop5 / cupGroupsOverview — без канцелярита, как в настоящем эфире; главное — НЕ повторять эту сводку снова позже!);
-(4) ДИСКУССИЯ И ПРОШЛЫЕ ПРОГНОЗЫ: и только ПОСЛЕ этого короткого обзора студия идёт в эмоциональное обсуждение главных тем тура, колкие споры, разбор прошлых прогнозов из settledPrevPredictions и плавный мостик к разбору первого матча во 2-м разделе.`
+(3) КОРОТКИЙ ОБЗОР ТУРА И ТАБЛИЦЫ ПЕРЕД ДИСКУССИЕЙ (ОБЯЗАТЕЛЬНО ДО АНАЛИЗА И СПОРОВ!): в 2–4 ёмких живых репликах (topicTag «Обзор тура и таблицы») ведущий или Дмитрий Шнякин кратко подводит черту под ${roundTitle}: что тур завершился и результаты матчей получились очень разными/непредсказуемыми, коротко и чётко озвучивает результаты сыгранных игр из roundMatchResults (с фамилиями авторов голов и героев из scorers / topPerformers) и актуальную турнирную таблицу (rplStandingsOverview / fnlStandingsTop5 / cupGroupsOverview — без канцелярита, как в настоящем эфире; главное — НЕ повторять эту сводку снова позже!);
+(4) ДИСКУССИЯ И ПРОШЛЫЕ ПРОГНОЗЫ: и только ПОСЛЕ этого короткого обзора студия идёт в эмоциональное обсуждение главных тем тура с упоминанием конкретных фамилий игроков и тренеров, колкие споры, разбор прошлых прогнозов из settledPrevPredictions и плавный мостик к разбору первого матча во 2-м разделе.`
         : actIndex === 1
-          ? `Сгенерируй от ${minL} до ${maxL} реплик. Разбери ПОСЛЕДОВАТЕЛЬНО, матч за матчем, каждую игру из playedRoundMatches («${roundTitle}», всегда указывай focusFixtureId). ПО КАЖДОМУ МАТЧУ ОБЯЗАТЕЛЬНЫ ВСЕ 4 ЭТАПА (не 1–2 предложения, а полноценный глубокий разговор, и без повторов фраз!): (1) сначала общие впечатления о матче, нерв и атмосфера; (2) потом тактический и игровой анализ (схемы, статистика/xG, замены, работа тренеров, провалы и герои); (3) затем подробный разбор конкретных моментов и ОСОБЕННО переломных эпизодов, которые сломали или перевернули игру; (4) выводы, спор и плавная смысловая связка к следующему матчу (в конце блока — плавный мостик к судейству).`
+          ? `Сгенерируй от ${minL} до ${maxL} реплик. Разбери ПОСЛЕДОВАТЕЛЬНО, матч за матчем, каждую игру из playedRoundMatches («${roundTitle}», всегда указывай focusFixtureId). Обязательно акцентируй внимание на КОНКРЕТНЫХ футболистах и тренерах из scorers, topPerformers, lowPerformers, substitutions, homeKeyPlayers, awayKeyPlayers, coaches, motm! ПО КАЖДОМУ МАТЧУ ОБЯЗАТЕЛЬНЫ ВСЕ 4 ЭТАПА (полноценный глубокий разговор, без повторов фраз!): (1) сначала общие впечатления о матче, нерв и атмосфера; (2) потом тактический и игровой анализ (схемы, статистика/xG, замены с фамилиями, работа тренеров, конкретные герои и провалившиеся игроки); (3) затем подробный разбор конкретных моментов и переломных эпизодов с фамилиями участников; (4) выводы, спор и плавная смысловая связка к следующему матчу (в конце блока — плавный мостик к судейству).`
           : actIndex === 2
-            ? `Сгенерируй от ${minL} до ${maxL} реплик. Полноценное включение судейского эксперта Сергея Лапочкина (speakerId: "${refereeExpert.id}"). Участники студии жестко и эмоционально разбирают с ним конкретные карточки, пенальти, VAR и оценки арбитров из officiatingCases (включая споры Широкова, Бубнова/Ловчева и Черданцева, иногда по 2 реплики подряд), а Лапочкин подробно и спокойно разбирает методику, механику контакта, APP и протокол VAR. Заверши естественным переходом к тому, как эти результаты отразились на турнирной таблице и раскладах.`
+            ? `Сгенерируй от ${minL} до ${maxL} реплик. Полноценное включение судейского эксперта Сергея Лапочкина (speakerId: "${refereeExpert.id}"). Участники студии жестко и эмоционально разбирают с ним конкретные карточки, пенальти, VAR и оценки арбитров из officiatingCases (указывай фамилии арбитров, участников фолов и споров из involvedPlayers), а Лапочкин подробно и спокойно разбирает методику, механику контакта, APP и протокол VAR. Заверши естественным переходом к разбору интервью тренеров и футболистов.`
             : actIndex === 3
-              ? `Сгенерируй от ${minL} до ${maxL} реплик. Подробный разговор о таблицах и КОНКРЕТНЫХ РАСКЛАДАХ ДЛЯ КОМАНД (используй точные цифры и сценарии из tournamentScenarios, не выдумывай очки!):
+              ? `СТРОГОЕ ОГРАНИЧЕНИЕ ПО ОБЪЁМУ: сгенерируй от ${minL} до ${maxL} коротких реплик, но СУММАРНО НА ВЕСЬ РАЗДЕЛ СТРОГО 50–70 СЛОВ (не более 70 слов во всех репликах этого блока вместе!). Компактный, ёмкий разбор интервью главных тренеров и футболистов ДО матча (preMatch — ожидания), ВО ВРЕМЯ перерыва (halftimePlayers — эмоции и свежесть/усталость игроков) и ПОСЛЕ матча (postMatch / motm) из matchInterviewsDigest: обязательно назови конкретные фамилии тренеров и футболистов, коротко оцени их слова, совпали ли ожидания с игрой, и текущее физическое/психологическое состояние футболистов.`
+              : actIndex === 4
+                ? `Сгенерируй от ${minL} до ${maxL} реплик. Подробный разговор о таблицах и КОНКРЕТНЫХ РАСКЛАДАХ ДЛЯ КОМАНД (используй точные цифры, фамилии лидеров клубов и сценарии из tournamentScenarios, не выдумывай очки!):
 - ОБЯЗАТЕЛЬНО разбери расклады в Кубке России (cupGroups и cupKnockoutUpcoming): особенно в группах A–D, где за 1–2–3 тура до конца решаются шансы на 1-е место, выход в 1/8 Пути РПЛ (1–2), Путь регионов (3) или вылет (4) с учётом кубковых правил 3/2/1/0 очк. (что конкретно нужно сделать каждой из претендующих команд);
-- ОБЯЗАТЕЛЬНО разбери математические расклады претендентов в РПЛ (rplTitleContenders и rplRelegationBattle) и ФНЛ (fnlPromotionRace): особенно если близок финиш сезона (rplIsEndOfSeason / fnlIsEndOfSeason), разложи все варианты претендующих на золото, топ-3, стыки (13–14) и спасение от вылета;
-- Затем органично перейди к гонке бомбардиров, эффекту трансферов/зарубежных предложений и переносу формы на сборную России и U21. Без повторов уже сказанных формулировок!`
-              : `Сгенерируй от ${minL} до ${maxL} реплик. Развёрнутое обсуждение афиши ${snap.upcomingRoundTitle} (турнирные расклады из keyStakesForNextRound, дерби, погода, цена очков), затем ПО КАЖДОМУ МАТЧУ из upcomingFixturesForecasts КАЖДЫЙ ИЗ ${experts.length} ЭКСПЕРТОВ озвучивает свой прогноз (обязательно указывай predictionId конкретного прогноза этого эксперта на этот матч и focusFixtureId): эксперты спорят о счётах друг друга прямо в рамках разбора каждой пары, защищают свой сценарий и реагируют на аргументы коллег! Без повторов фраз и без упоминания ставок/денег. Заверши живым финалом программы.`;
+- ОБЯЗАТЕЛЬНО разбери математические расклады претендентов в РПЛ (rplTitleContenders и rplRelegationBattle) и ФНЛ (fnlPromotionRace), называя ключевых футболистов и тренеров команд (keyPlayers, coach);
+- Затем органично перейди к гонке бомбардиров (конкретные фамилии из topScorers и fnlStars), эффекту трансферов/зарубежных предложений и переносу формы конкретных игроков на сборную России и U21. Без повторов уже сказанных формулировок!`
+                : `Сгенерируй от ${minL} до ${maxL} реплик. Развёрнутое обсуждение афиши ${snap.upcomingRoundTitle} (турнирные расклады из keyStakesForNextRound, дерби, погода, тренеры и лидеры клубов из homeKeyPlayers/awayKeyPlayers), затем ПО КАЖДОМУ МАТЧУ из upcomingFixturesForecasts КАЖДЫЙ ИЗ ${experts.length} ЭКСПЕРТОВ озвучивает свой прогноз (обязательно указывай predictionId конкретного прогноза этого эксперта на этот матч и focusFixtureId): эксперты спорят о счётах друг друга, упоминают конкретных футболистов (кто забьёт, кто закроет фланг, вратарей), защищают свой сценарий и реагируют на аргументы коллег! Без повторов фраз и без упоминания ставок/денег. Заверши живым финалом программы.`;
 
     return { aDef, contextObj, tourInstruction, minL, maxL };
   }
@@ -3559,7 +3859,7 @@ ${tail}
     const allCast = [...experts, refereeExpert];
     const quotas = computeActTargetQuotas(snap.doneMatches.length);
     const baseTarget = quotas[actIndex] || 42;
-    const targetLines = targetOverride || (actIndex === 4 ? Math.min(72, Math.max(baseTarget, predictions.length + 8)) : baseTarget);
+    const targetLines = targetOverride || (actIndex === 5 ? Math.min(72, Math.max(baseTarget, predictions.length + 8)) : baseTarget);
     const { aDef, contextObj, tourInstruction, minL, maxL } = buildActPromptSpec(
       actIndex,
       experts,
@@ -3580,12 +3880,15 @@ ${tail}
       : "";
 
     const sys = buildStudioSysPrompt(experts, refereeExpert, slotMeta);
+    const wordBudgetNote = actIndex === 3
+      ? `\nОСОБОЕ ПРАВИЛО ОБЪЁМА ДЛЯ ЭТОГО РАЗДЕЛА: весь диалог этого раздела должен занять СТРОГО 50–70 СЛОВ СУММАРНО (3–5 лаконичных реплик по 12–20 слов каждая). НЕ пиши длинные монологи здесь!`
+      : "";
 
-    const prompt = `Напиши подробный, живой и последовательный раздел ${actIndex + 1}/${ACT_DEFS.length}: «${aDef.title}» (${aDef.subtitle}).
-ЦЕЛЕВОЙ ОБЪЁМ РАЗДЕЛА: строго от ${minL} до ${maxL} реплик! Не сжимай диалог!
+    const prompt = `Напиши ${actIndex === 3 ? "короткий, ёмкий" : "подробный, живой и последовательный"} раздел ${actIndex + 1}/${ACT_DEFS.length}: «${aDef.title}» (${aDef.subtitle}).
+ЦЕЛЕВОЙ ОБЪЁМ РАЗДЕЛА: строго от ${minL} до ${maxL} реплик!${wordBudgetNote}
 Помни:
 - Участники НЕ обязаны чередоваться по очереди — один человек может выдать 2 (или 3) реплики подряд.
-- Длина одной реплики абсолютно свободная: от короткого живого возгласа (1 предложение) до развёрнутой мысли на 4–7 предложений.
+- ${actIndex === 3 ? "Каждая реплика в этом коротком блоке — 1–2 ёмкие фразы с фамилиями тренеров и игроков (50–70 слов всего!)." : "Длина одной реплики абсолютно свободная: от короткого живого возгласа (1 предложение) до развёрнутой мысли на 4–7 предложений."}
 - Всё течёт плавно и закономерно, без резких перескоков.
 
 Участники студии (используй ТОЛЬКО их speakerId):
@@ -3601,18 +3904,19 @@ ${JSON.stringify(contextObj)}
     const parsed = await callMatchTvAi(sys, prompt, {
       json: true,
       task: `matchtv_show_act_${actIndex + 1}`,
-      max: 16500,
+      max: actIndex === 3 ? 2500 : 16500,
       timeoutMs: 140000,
     });
     const rawLines = Array.isArray(parsed?.lines) ? parsed.lines : Array.isArray(parsed) ? parsed : [];
     let mapped = mapAiLines(rawLines, allCast, experts, aDef.title);
 
-    if (mapped.length < 4) {
-      const retryPrompt = `${prompt}\n\nВНИМАНИЕ: предыдущая попытка была слишком короткой. Напиши полноценный, детальный диалог минимум из ${minL} реплик в массиве lines.`;
+    const minReq = actIndex === 3 ? 3 : 4;
+    if (mapped.length < minReq) {
+      const retryPrompt = `${prompt}\n\nВНИМАНИЕ: предыдущая попытка была слишком короткой. Напиши ${actIndex === 3 ? "от 3 до 5 реплик (50–70 слов суммарно)" : `полноценный, детальный диалог минимум из ${minL} реплик`} в массиве lines.`;
       const parsedRetry = await callMatchTvAi(sys, retryPrompt, {
         json: true,
         task: `matchtv_show_act_${actIndex + 1}_retry`,
-        max: 16500,
+        max: actIndex === 3 ? 2500 : 16500,
         timeoutMs: 140000,
       });
       const retryLines = mapAiLines(
@@ -3622,6 +3926,10 @@ ${JSON.stringify(contextObj)}
         aDef.title
       );
       if (retryLines.length > mapped.length) mapped = retryLines;
+    }
+
+    if (actIndex === 3) {
+      return enforceWordRangeOnLines(mapped, 70);
     }
 
     if (mapped.length >= 4 && mapped.length < Math.floor(targetLines * 0.78)) {
@@ -4178,9 +4486,10 @@ ${chunkInstruction}
 
                 const priorAllLines = actsRawLines.slice(0, aIdx).flat();
                 const cleanedAiRes = aiRes ? dedupeDialogueLines(aiRes, priorAllLines) : [];
+                const minRequiredLines = aIdx === 3 ? 3 : 4;
 
-                if (cleanedAiRes.length >= 4) {
-                  actsRawLines[aIdx] = cleanedAiRes;
+                if (cleanedAiRes.length >= minRequiredLines) {
+                  actsRawLines[aIdx] = aIdx === 3 ? enforceWordRangeOnLines(cleanedAiRes, 70) : cleanedAiRes;
                   aiActsCount++;
                 } else if (opts?.requireAi) {
                   throw new Error(`ИИ вернул слишком короткий сценарий для раздела ${aIdx + 1}/${ACT_DEFS.length}`);
@@ -4199,7 +4508,7 @@ ${chunkInstruction}
               }));
             }
 
-            // Если суммарно после всех разделов ИИ не добрал до 325, добираем дополнительными AI-блоками без подмешивания шаблонов
+            // Если суммарно после всех разделов ИИ не добрал до 325, добираем дополнительными AI-блоками без подмешивания шаблонов (короткий акт 3 не раздуваем)
             for (let topUpPass = 0; topUpPass < 3; topUpPass++) {
               const curTotal = actsRawLines.reduce((s, a) => s + (a?.length || 0), 0);
               if (curTotal >= TARGET_REPLICAS_MIN) break;
@@ -4207,6 +4516,7 @@ ${chunkInstruction}
               let bestAct = 1;
               let bestGap = -999;
               for (let a = 0; a < ACT_DEFS.length; a++) {
+                if (a === 3) continue;
                 const gap = (quotas[a] || 40) - (actsRawLines[a]?.length || 0);
                 if (gap > bestGap) {
                   bestGap = gap;
