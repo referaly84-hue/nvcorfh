@@ -773,7 +773,7 @@ async function renderMatchTvPage(appEl: HTMLElement) {
   // На главной вкладке «ТВ» сначала открыт список из 3 последних выпусков и экспертов;
   // сам репортаж открывается только при нажатии на выпуск.
   let openedEp: any = null;
-  let reportTab: "text" | "predictions" | "matches" = "text";
+  let reportTab: "text" | "predictions" = "text";
   let actFilter: number | "all" = "all";
   let speakerFilter = "";
   let selectedRoundKey = data?.episode?.focusedRound?.roundKey || data?.availablePlayedRounds?.[0]?.roundKey || "";
@@ -1126,7 +1126,7 @@ async function renderMatchTvPage(appEl: HTMLElement) {
           </div>
         </div>
       `;
-    } else if (reportTab === "predictions") {
+    } else {
       const preds: any[] = Array.isArray(ep.predictions) ? ep.predictions : [];
       const settledPrev: any[] = Array.isArray(ep.settledPrevSummary) ? ep.settledPrevSummary : [];
       const predsByFixture = new Map<string, any[]>();
@@ -1217,45 +1217,6 @@ async function renderMatchTvPage(appEl: HTMLElement) {
           ` : ""}
         </div>
       `;
-    } else {
-      const moments: any[] = Array.isArray(ep.playedMomentsPreview) ? ep.playedMomentsPreview : [];
-      const upcoming: any[] = Array.isArray(ep.todayMatchesPreview) ? ep.todayMatchesPreview : [];
-      bodyContent = `
-        <div class="tv-page" style="gap:18px">
-          <div class="tv-detail-card">
-            <h2 class="tv-section-heading">Матчи разобранного тура: ${e(roundTitle)}</h2>
-            ${moments.length ? `
-              <div class="tv-cards-grid">
-                ${moments.map((m: any) => `
-                  <div style="padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px">
-                    <div class="row sp" style="gap:8px;margin-bottom:6px">
-                      <a href="#/match/${e(m.fixtureId)}" style="font-weight:700;font-size:14.5px">${e(m.pair)}</a>
-                      <span class="tv-score-box">${e(m.score)}</span>
-                    </div>
-                    ${m.motm ? `<div class="small" style="font-weight:600;color:var(--deep);margin-bottom:4px">Лучший игрок: ${e(m.motm)}</div>` : ""}
-                    ${(m.keyMoments || []).map((km: string) => `<div class="small muted" style="line-height:1.45;margin-top:3px">• ${e(km)}</div>`).join("")}
-                  </div>
-                `).join("")}
-              </div>
-            ` : `<div class="empty">Подробная сводка матчей тура недоступна.</div>`}
-          </div>
-
-          ${upcoming.length ? `
-            <div class="tv-detail-card">
-              <h2 class="tv-section-heading">Афиша следующего тура</h2>
-              ${upcoming.map((m: any) => `
-                <div class="row sp" style="padding:10px 0;border-bottom:1px solid var(--line);gap:10px">
-                  <div>
-                    <a href="#/match/${e(m.id)}" style="font-weight:600">${e(m.pair)}</a>
-                    <div class="small muted">${e(m.compLabel)} · ${e(m.round)}</div>
-                  </div>
-                  <span class="small muted">${e(String(m.time || "").split(" ")[0] || "")}</span>
-                </div>
-              `).join("")}
-            </div>
-          ` : ""}
-        </div>
-      `;
     }
 
     appEl.innerHTML = `
@@ -1298,7 +1259,6 @@ async function renderMatchTvPage(appEl: HTMLElement) {
         <nav class="tv-report-tabs" aria-label="Разделы открытого выпуска">
           <button type="button" class="tv-rtab ${reportTab === "text" ? "on" : ""}" data-rtab="text">Текст программы</button>
           <button type="button" class="tv-rtab ${reportTab === "predictions" ? "on" : ""}" data-rtab="predictions">Прогнозы экспертов</button>
-          <button type="button" class="tv-rtab ${reportTab === "matches" ? "on" : ""}" data-rtab="matches">Матчи тура</button>
         </nav>
 
         ${bodyContent}
@@ -1358,7 +1318,7 @@ async function renderMatchTvPage(appEl: HTMLElement) {
 
     appEl.querySelectorAll<HTMLElement>("[data-rtab]").forEach((el) => {
       el.onclick = () => {
-        const t = el.dataset.rtab as "text" | "predictions" | "matches";
+        const t = el.dataset.rtab as "text" | "predictions";
         if (t) {
           reportTab = t;
           renderAll();
